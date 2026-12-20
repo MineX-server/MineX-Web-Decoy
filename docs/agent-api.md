@@ -20,9 +20,9 @@ Configure each controller as an MCP stdio client. Replace the two absolute paths
 ```json
 {
   "mcpServers": {
-    "minex-arena": {
-      "command": "/path/to/MineXAgentArena/arena.sh",
-      "args": ["invited-mcp", "/path/to/MineXAgentArena/build/private/blue-1.json"]
+    "minex-web-decoy": {
+      "command": "/path/to/MineX-Web-Decoy/arena.sh",
+      "args": ["invited-mcp", "/path/to/MineX-Web-Decoy/build/private/blue-1.json"]
     }
   }
 }

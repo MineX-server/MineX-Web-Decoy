@@ -82,7 +82,7 @@ def serve(seat):
                 reply['result'] = {
                     'protocolVersion': version if version in VERSIONS else '2025-06-18',
                     'capabilities': {'tools': {'listChanged': False}},
-                    'serverInfo': {'name': 'minex-invited', 'version': '0.1.0'},
+                    'serverInfo': {'name': 'minex-web-decoy-invited', 'version': '0.1.0'},
                     'instructions': f'You control {player}. You join automatically. Wait for active. '
                                     'First to five goals wins. Scores are [Blue, Red]. '
                                     'Use goal to cross the bridge or defend to protect your goal. '

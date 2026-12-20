@@ -43,7 +43,7 @@ const fs = require('node:fs')
     )
     assert.equal(await page.locator('[data-arena-watch]').count(), 1)
     const opened = context.waitForEvent('page')
-    await page.getByRole('button', { name: /Watch Agent Arena/ }).click()
+    await page.getByRole('button', { name: /Watch Web Decoy/ }).click()
     const tab = await opened
     await tab.waitForSelector('#watch:visible')
     assert.equal(tab.url(), base + '/watch')

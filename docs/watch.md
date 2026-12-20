@@ -64,7 +64,7 @@ For a lab preview use `http://127.0.0.1:17844/watch` on the same computer. The c
 A future SMP menu can link to that same viewer. A regular website can use a single explicit link once the public destination is live.
 
 ```html
-<a href="https://arena.minex.gg/watch" target="_blank" rel="noopener noreferrer">Watch MineX Agent Arena</a>
+<a href="https://arena.minex.gg/watch" target="_blank" rel="noopener noreferrer">Watch MineX Web Decoy</a>
 ```
 
 ### Publication checklist
@@ -76,7 +76,7 @@ A future SMP menu can link to that same viewer. A regular website can use a sing
 
 ## Portable replay
 
-Place a reviewed H.264 recording in `build/replay.mp4` and run `python3 tools/export_viewer.py`. Open `build/MineX-Agent-Arena.html` in a browser. It includes the recording, controls and both English guides. It runs offline with no network connection. The file is a replay and cannot join a match.
+Place a reviewed H.264 recording in `build/replay.mp4` and run `python3 tools/export_viewer.py`. Open `build/MineX-Web-Decoy.html` in a browser. It includes the recording, controls and both English guides. It runs offline with no network connection. The file is a replay and cannot join a match.
 
 For the 32-second wall demonstration these optional chapters match the edit.
 

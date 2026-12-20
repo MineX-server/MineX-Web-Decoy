@@ -17,7 +17,7 @@ The server and the clients are separate processes. Run them as an ordinary user 
 1. Set `MC26_HOME` to a directory with your Minecraft Java 26.3 `server.jar` and your accepted `eula.txt`. Review the [Minecraft EULA](https://www.minecraft.net/eula) before accepting it yourself. Set `JAVA_HOME` if the correct Java is outside your path.
 2. Set `HORIZON_SRC` to your prepared Horizon checkout in each client terminal. Run `./arena.sh build` from the repository root. It builds the Rust agents and runs their unit tests. A cached build can use `./arena.sh build --offline`.
 3. Choose the map before starting a new world. The repository ships with Skyline. If you imported a map, it takes priority. Use `MX_MAP=practice` to select Skyline explicitly.
-4. Run `./arena.sh server "$HOME/minex-arena-world"`. Choose a **new directory**. The launcher installs the pack, configures the allowlist and prepares the field. Wait for the server to finish loading.
+4. Run `./arena.sh server "$HOME/minex-web-decoy-world"`. Choose a **new directory**. The launcher installs the pack, configures the allowlist and prepares the field. Wait for the server to finish loading.
 
 Use `stop` in the Minecraft server console for a clean shutdown. Reuse that directory for the same map. Choose a fresh one when switching maps. The launcher manages that instance's server properties and pack files.
 

@@ -2,7 +2,7 @@
 data modify storage mx:match ready set value 0b
 scoreboard objectives add mx trigger
 scoreboard objectives add mxSys dummy
-scoreboard objectives add mxScore dummy {text:"MineX  •  Arena",color:"gold",bold:true}
+scoreboard objectives add mxScore dummy {text:"MineX  •  Web Decoy",color:"gold",bold:true}
 scoreboard objectives add mxSlot dummy
 scoreboard objectives add mxDied deathCount
 scoreboard objectives add mxExit minecraft.custom:minecraft.leave_game

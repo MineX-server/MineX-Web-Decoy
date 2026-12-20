@@ -10,7 +10,7 @@ fi
 case "$mode" in
   help|--help|-h)
     cat <<'HELP'
-MineX Agent Arena
+MineX Web Decoy
   server NEW_DIR         Start a private Minecraft Java 26.3 server
   build                  Build the Rust client for agents
   blue|red [1..4]        Play with bots, default 3 per team

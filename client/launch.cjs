@@ -57,7 +57,7 @@ async function play(mode, arg, camera, verify) {
       if (!closed && code !== 0) throw Error('Failed to form the practice teams.')
     })
     console.log(
-      'MineX Agent Arena · ' +
+      'MineX Web Decoy · ' +
         mode +
         ' · ' +
         n +

@@ -16,7 +16,7 @@ const fs = require('node:fs')
     page.on('request', (r) => {
       if (r.url().startsWith('http')) errors.push('Network request')
     })
-    await page.goto(pathToFileURL(path.resolve('build/MineX-Agent-Arena.html')).href)
+    await page.goto(pathToFileURL(path.resolve('build/MineX-Web-Decoy.html')).href)
     await page.waitForFunction(() => document.querySelector('video').currentTime > 0.4)
     const chapter = page.locator('[data-time="16"]')
     if (await chapter.count()) {

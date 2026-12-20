@@ -13,7 +13,7 @@ if [[ ! -e "$dest" ]]; then
   cp "$MC26_HOME/server.jar" "$MC26_HOME/eula.txt" "$dest/"
   touch "$dest/.mx-26.3"
 fi
-test -f "$dest/.mx-26.3" || { echo "Use a new directory or an existing Agent Arena instance." >&2; exit 1; }
+test -f "$dest/.mx-26.3" || { echo "Use a new directory or an existing MineX Web Decoy instance." >&2; exit 1; }
 cd "$dest"
 exec 7>.server-lock
 flock -n 7 || { echo "This instance is already running." >&2; exit 1; }

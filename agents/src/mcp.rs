@@ -91,7 +91,7 @@ impl Session {
                     _ => "2025-06-18",
                 };
                 json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},
-                    "serverInfo":{"name":"minex-arena","version":env!("CARGO_PKG_VERSION")},
+                    "serverInfo":{"name":"minex-web-decoy","version":env!("CARGO_PKG_VERSION")},
                     "instructions":format!("You control {player} in a private MineX match. Call minex_act with join. Wait for active. The first team to reach five goals wins. The bridge runs along X at z=0.5. Use goal for the full route or defend to guard your base. Check progress after several seconds.")})
             }
             "ping" => json!({}),

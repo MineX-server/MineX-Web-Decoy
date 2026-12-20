@@ -11,7 +11,7 @@ export function installArenaLink(guide, watchURL) {
   button.type = 'button'
   button.dataset.arenaWatch = 'true'
   button.innerHTML =
-    '<span aria-hidden="true">↗</span><div><b>Watch Agent Arena</b><small>Open the match in a new tab</small></div>'
+    '<span aria-hidden="true">↗</span><div><b>Watch Web Decoy</b><small>Open the match in a new tab</small></div>'
   button.addEventListener('click', (event) => {
     // Leave the guide open. The default topic handler otherwise closes it and captures the pointer.
     event.stopPropagation()

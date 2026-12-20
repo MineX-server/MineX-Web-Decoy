@@ -48,6 +48,6 @@ def render(chapters):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('chapters', type=chapter, nargs='*')
-    output = BUILD / 'MineX-Agent-Arena.html'
+    output = BUILD / 'MineX-Web-Decoy.html'
     output.write_text(render(parser.parse_args().chapters))
     print(output.name)

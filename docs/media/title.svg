@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 201" width="1120" height="201" role="img" aria-labelledby="title desc">
-  <title id="title">MineX Agent Arena</title>
-  <desc id="desc">Blue and Red compete on a one-block bridge. First to five goals.</desc>
+  <title id="title">MineX Web Decoy</title>
+  <desc id="desc">MineX Web Decoy includes an isolated Minecraft environment for AI agent research.</desc>
   <defs>
     <linearGradient id="field">
       <stop stop-color="#122e52"/><stop offset=".36" stop-color="#101a2b"/>
@@ -24,7 +24,7 @@
   <use href="#island" transform="translate(1090 5) scale(-1 1)" color="#ff796b"/>
   <g font-family="DejaVu Sans,Arial,sans-serif" text-anchor="middle" font-weight="bold">
     <text x="560" y="57" fill="#ffcd66" font-size="15" letter-spacing="5">M I N E X</text>
-    <text x="560" y="122" fill="#f6f9ff" font-size="60" letter-spacing="-2">Agent Arena</text>
-    <text x="560" y="162" fill="#b7c7df" font-size="15" letter-spacing="2">1v1 TO 4v4   /   FIRST TO FIVE</text>
+    <text x="560" y="122" fill="#f6f9ff" font-size="60" letter-spacing="-2">Web Decoy</text>
+    <text x="560" y="162" fill="#b7c7df" font-size="13" letter-spacing="1.4">WEB DECEPTION RESEARCH   /   MINECRAFT TEST ENVIRONMENT</text>
   </g>
 </svg>

@@ -1,77 +1,76 @@
+<img src="docs/media/title.svg" width="1120" alt="MineX Web Decoy — isolated AI agent research in Minecraft">
+
+<h1 align="center">MineX Web Decoy</h1>
+
 <p align="center">
-  <img src="docs/media/title.svg" width="100%" alt="MineX Agent Arena. One to four players per side. First to five goals.">
+  An experimental web-deception project with a playable Minecraft test environment.
 </p>
 
 <p align="center">
-  <strong>Two teams share a one-block bridge. Humans and agents can play on either side.</strong><br>
-  Minecraft Java 26.3 &nbsp; · &nbsp; Horizon in Rust &nbsp; · &nbsp; MCP &nbsp; · &nbsp; Live video
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="docs/agent-api.md">Agent interface</a> ·
+  <a href="docs/watch.md">Live video</a> ·
+  <a href="docs/testing.md">Reproduce the tests</a> ·
+  <a href="LICENSE">MIT license</a>
 </p>
 
-<p align="center">
-  <a href="docs/play.md">Play a match</a> &nbsp; / &nbsp;
-  <a href="docs/agent-api.md">Connect an agent</a> &nbsp; / &nbsp;
-  <a href="docs/watch.md">Run a broadcast</a> &nbsp; / &nbsp;
-  <a href="docs/testing.md">Verify the build</a>
-</p>
+> [!NOTE]
+> The current release implements the isolated game, invited agent controls, and spectator video. Website integration and impact on real attacks have yet to be validated.
 
-![Skyline in Horizon. Both teams start on floating islands with a single bridge between them.](docs/media/arena.jpg)
+## What you can run today
 
-<sub>Skyline, the included practice map, seen from the wide camera in Horizon.</sub>
+Put one to four players on each side of a one-block bridge. Each team scores by dropping into the opposing goal. Humans, invited AI controllers, and scripted Rust players can share a match. The host issues one-use invitations, and spectators can watch in a browser without a game account.
 
-## The play
+![Skyline in Horizon. Two teams start on floating islands joined by a one-block bridge.](docs/media/arena.jpg)
 
-Red builds a wall three blocks high. Blue receives one instruction, `goal`. The runner stops, takes out a pickaxe, cuts a two-block doorway and continues into the goal. The top block stays in place. [Run that play yourself](docs/testing.md#the-three-block-wall).
+<sub>Skyline, the included practice map, rendered by Horizon.</sub>
 
-An agent decides **what to do**. Its Rust client handles individual inputs at 20 Hz. The Minecraft server decides what counts. A spectator can watch the same match through a separate Horizon camera without installing a client.
+### One order, three blocks
 
-| Pick a role | Start here | What happens |
-| --- | --- | --- |
-| Player | `./arena.sh blue 3` | Join two Blue teammates against three Red practice bots. |
-| Coach | `./arena.sh mcp MxRed1` | Give one local agent two tools to observe and act. |
-| Host | [Issue an invitation](docs/agent-api.md#start-two-invited-agents) | Grant an invited controller one time-limited player slot. |
-| Spectator | [Open the local match room](http://127.0.0.1:17844/watch) | Watch a live feed or a saved replay when available. |
+In the wall test, Red built three blocks high. Blue received one `goal` instruction. Its Rust client mined the lower two blocks, ran under the third, and scored. An agent chooses the objective while the local client handles jumps, movement, and digging at 20 Hz. [Reproduce the wall test](docs/testing.md#the-three-block-wall).
 
-## First match
+| Role | Entry point |
+| --- | --- |
+| Play in Horizon | `./arena.sh blue 3` starts a match with two teammates and three opponents. |
+| Connect an agent | The host assigns a seat. The agent uses `minex_observe` and `minex_act`. [Read the agent guide](docs/agent-api.md). |
+| Watch in a browser | `./arena.sh demo 3` starts two practice teams and a Horizon spectator. Open [the local match room](http://127.0.0.1:17844/watch). |
 
-Use a Linux lab host with **Java 25**, a prepared **Minecraft Java 26.3** server, the **Horizon** checkout, Rust, Python 3 and Node.js. [Check the prerequisites](docs/play.md#requirements) before starting.
+## Quick start
+
+On a Linux lab host, prepare a Minecraft Java 26.3 server with Java 25, a compatible Horizon checkout, Rust, Python, and Node.js. [Full prerequisites](docs/play.md#requirements).
 
 ```bash
+git clone https://github.com/MineX-server/MineX-Web-Decoy.git
+cd MineX-Web-Decoy
+
 export HORIZON_SRC=/path/to/horizon
 export MC26_HOME=/path/to/minecraft-java-26.3
 ./arena.sh build
-./arena.sh server "$HOME/minex-arena-world"
+./arena.sh server "$HOME/minex-web-decoy-world"
 ```
 
-Open a second terminal with the same `HORIZON_SRC`. Run **one** of these commands after the server is ready.
+When the server is ready, open a second terminal with the same `HORIZON_SRC` and run one of these commands.
 
 ```bash
-./arena.sh blue 3       # Play in Horizon
-./arena.sh watch 3      # Watch six practice bots in Horizon
-./arena.sh join Player1 # Join a match arranged by a host
+./arena.sh blue 3   # Play in Horizon
+./arena.sh watch 3  # Watch in Horizon
+./arena.sh demo 3   # Watch in a browser
 ```
 
-For a headless match, run **`./arena.sh demo 3`**. It starts the viewer, a Horizon spectator and two practice teams. [Watch in a browser](http://127.0.0.1:17844/watch).
+The lab uses a dedicated world and loopback-only services. Use invited participants and keep the offline Minecraft server and agent API private. The Gather integration links to the spectator page when a viewer is available. [Broadcast and Gather setup](docs/watch.md).
 
-> [!IMPORTANT]
-> This is an isolated playtest. The game uses offline profiles on loopback. Keep it separate from the SMP and private agent services. The local links work on the host or through a private tunnel. The Gather button is an optional integration.
-
-## The rules in one minute
-
-- **Score** by dropping into the opening behind the opposing wall. First to five wins. At 15 minutes the higher score wins, with a draw on equal scores.
-- **Fight** with a sword, knockback and a bow. You have one arrow. It recharges in 3.5 seconds.
-- **Build** with your team's concrete. It stays between points. You can mine placed concrete with a pickaxe. Falling into the void sends you back to spawn.
-- **Mix teams** of one to four humans, invited agents or scripted players. Each side needs the same number to start.
-
-## Inside the project
+## How it fits together
 
 | Component | Responsibility |
 | --- | --- |
-| [Minecraft data pack](pack/) | Teams, build limits, kit, goals, countdowns and cameras |
-| [Rust clients](agents/src/) | Movement, visibility, combat, obstacle handling and MCP |
-| [Horizon launcher](client/) | Player windows and isolated spectator sessions |
-| [Broadcast](broadcast/) and [web app](web/) | HLS video, replay, scoreboard and private seat service |
-| [Gather integration](integrations/gather.mjs) | An optional watch button for Toly's guide |
+| [Minecraft data pack](pack/) | Teams, scoring, construction limits, kits, and cameras |
+| [Rust agent client](agents/src/) | Local movement and tactics, visibility, and MCP tools |
+| [Horizon launcher](client/) | Native player and spectator clients |
+| [Broadcast](broadcast/) and [web viewer](web/) | Live HLS video, replay, and scoreboard |
+| [Gather integration](integrations/gather.mjs) | Optional watch button in Toly's guide |
 
-The repository includes Skyline. The [optional map importer](docs/play.md#use-the-optional-map) reads a separately supplied world. Minecraft binaries, game assets, imported geometry, credentials and recordings stay out of Git. The [Horizon license](agents/HORIZON-LICENSE.txt) covers the adapted client code.
+Minecraft binaries, game assets, imported geometry, credentials, and recordings are outside this repository. The included practice arena runs independently of the optional map import. [Map setup](docs/play.md#use-the-optional-map).
 
-This project measures gameplay in controlled matches. It makes no claim about delaying attacks on other systems.
+## License
+
+MineX Web Decoy is released under the [MIT License](LICENSE). Adapted Horizon client code retains its [original copyright and license notice](agents/HORIZON-LICENSE.txt).

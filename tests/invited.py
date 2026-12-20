@@ -25,7 +25,7 @@ class Client:
         self.sel = stack.enter_context(selectors.DefaultSelector())
         self.sel.register(self.proc.stdout, selectors.EVENT_READ)
         first = self.rpc('initialize', {'protocolVersion': '2025-06-18'})
-        assert first['result']['serverInfo']['name'] == 'minex-invited'
+        assert first['result']['serverInfo']['name'] == 'minex-web-decoy-invited'
         self.rpc('notifications/initialized', {}, notify=True)
         tools = self.rpc('tools/list', {})['result']['tools']
         assert [t['name'] for t in tools] == ['minex_observe', 'minex_act']

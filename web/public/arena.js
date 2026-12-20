@@ -53,9 +53,10 @@ async function room() {
   async function live(epoch, key) {
     // Only the single fixed rendition produced by broadcast/camera.cjs is accepted here.
     if (player.canPlayType('application/vnd.apple.mpegurl')) {
+      const loaded = once(player, 'loadedmetadata')
       player.src = '/live/live.m3u8'
-      await player.play().catch(() => {})
-      return
+      player.play().catch(() => {})
+      return loaded
     }
     const type = 'video/mp4; codecs="avc1.4D401F"'
     if (!window.MediaSource?.isTypeSupported(type)) throw Error('H.264 unavailable')

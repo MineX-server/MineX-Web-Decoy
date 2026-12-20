@@ -57,3 +57,16 @@ node tests/gather.cjs
 The first test decodes video and checks all three mobile layouts. The second mounts the Gather guide layout, opens a new tab and verifies the destination, opener and referrer. The production Gather build remains untouched.
 
 To check a [portable replay](watch.md#portable-replay), run `node tests/offline.cjs` after export. It denies network access, plays the video and navigates the local guides. It also checks seeking if a chapter begins at 16 seconds.
+
+## Player, invited agent and spectator together
+
+Use the browser prerequisites above, a prepared Horizon client and an empty server. Start `./arena.sh web` and `./arena.sh broadcast 6` in separate terminals. Wait for the midfield video on the Watch page. Run the following from a third terminal on the same host.
+
+```bash
+node tests/feed.cjs
+HORIZON_NO_AUDIO=1 xvfb-run -a -s '-screen 0 1440x810x24 -nolisten tcp' node tests/mixed.cjs
+```
+
+The first check covers an old playlist left behind by a previous broadcast. The camera waits for three complete segments from the current session before announcing live video.
+
+The second check drives an ordinary Horizon client named `Player1` with keyboard input and invites a Red agent through MCP. Red must see Blue at midfield and exclude the spectator from its opponent list. Chromium must keep decoding the same game with a matching score. Compare `build/tests/mixed-player.png` and `build/tests/mixed-watch.png`. The test closes both players and the browser. Type `quit` in the camera terminal to stop the stream.

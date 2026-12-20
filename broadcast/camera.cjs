@@ -3,6 +3,7 @@ const { execFileSync, spawn } = require('node:child_process')
 const { once } = require('node:events')
 const { mkdirSync, writeFileSync, renameSync } = require('node:fs')
 const { setTimeout: delay } = require('node:timers/promises')
+const { ready } = require('./feed.cjs')
 const { openClient } = require('../client/session.cjs')
 
 let mode = process.argv[2] || 'auto'
@@ -131,7 +132,7 @@ async function run() {
         stop()
       }
     })
-    console.log('Broadcast started', id)
+    console.log('Camera started', id)
     let selected,
       lastScore = [0, 0],
       activeSince = 0
@@ -173,7 +174,7 @@ async function run() {
       }
       // Only game counters and fixed labels leave the camera process. Never publish chat.
       publish({
-        live: true,
+        live: ready(stream, id),
         stage,
         score: lastScore,
         clock: score?.[2] || '',

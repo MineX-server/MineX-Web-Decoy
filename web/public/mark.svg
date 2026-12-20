@@ -1,0 +1,5 @@
+<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MineX">
+  <path fill="#ffc653" d="M2 4h12v6h6v6h8v-6h6V4h12v12h-6v6h-6v4h6v6h6v12H34v-6h-6v-6h-8v6h-6v6H2V32h6v-6h6v-4H8v-6H2z"/>
+  <path fill="#fff2b1" d="M2 4h12v5H2zm32 0h12v5H34zM20 16h8v4h-8z"/>
+  <path fill="#e88636" d="M2 39h12v5H2zm32 0h12v5H34z"/>
+</svg>

@@ -1,0 +1,1190 @@
+// Small client-side model for the MineX arena. The server validates each action.
+use horizon_protocol::{
+    crypto::offline_uuid,
+    packets::{
+        Empty,
+        play::{self as p, Clientbound as C, Serverbound as S},
+    },
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+type Point = [f64; 3];
+type Cell = [i32; 3];
+fn cell(p: Point) -> Cell {
+    p.map(|v| v.floor() as i32)
+}
+fn dist(a: Point, b: Point) -> f64 {
+    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
+}
+fn facing(a: Point, b: Point) -> f32 {
+    (-(b[0] - a[0])).atan2(b[2] - a[2]).to_degrees() as f32
+}
+fn axis(p: Point, axis: usize, delta: f64) -> Point {
+    let mut r = p;
+    r[axis] += delta;
+    r
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Join,
+    Goal,
+    MoveTo,
+    Stop,
+    ReturnHome,
+    Jump,
+    Hit,
+    Build,
+    Dig,
+    Shoot,
+    Leave,
+    Defend,
+    Auto,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, tag = "t", rename_all = "snake_case")]
+pub enum Request {
+    Perceive {
+        agent: String,
+    },
+    Intent {
+        agent: String,
+        id: String,
+        kind: Kind,
+        x: Option<f64>,
+        z: Option<f64>,
+    },
+}
+
+#[derive(Default)]
+struct Map {
+    columns: HashMap<(i32, i32), Box<[u8]>>,
+}
+impl Map {
+    // Java 26.3, protocol 777. The floor mixes full blocks with slabs.
+    fn shape(state: i32) -> u8 {
+        match state {
+            0 => 0,
+            15299 | 15300 => 1,
+            15297 | 15298 => 3,
+            17022 | 17025 => 4,
+            13090 | 13222 | 13225 => 5,
+            _ => 2,
+        }
+    }
+    fn index([x, y, z]: Cell) -> usize {
+        ((y - 64) * 256 + (z & 15) * 16 + (x & 15)) as usize
+    }
+    fn column(&mut self, packet: &p::LevelChunkWithLight) {
+        if !(-3..=2).contains(&packet.x) || !(-1..=0).contains(&packet.z) {
+            return;
+        }
+        let Ok(sections) = packet.chunk.sections(24, 16, 7) else {
+            return;
+        };
+        // Only keep y=64..95, covering this level and both goals.
+        let mut column = vec![0; 8192];
+        for (i, block) in column.iter_mut().enumerate() {
+            *block = Self::shape(sections[8 + i / 4096].states.get(i % 4096));
+        }
+        self.columns
+            .insert((packet.x, packet.z), column.into_boxed_slice());
+    }
+    fn set(&mut self, p: Cell, state: i32) {
+        if (64..96).contains(&p[1])
+            && let Some(col) = self.columns.get_mut(&(p[0] >> 4, p[2] >> 4))
+        {
+            col[Self::index(p)] = Self::shape(state);
+        }
+    }
+    fn kind(&self, loc: Cell) -> u8 {
+        if !(64..96).contains(&loc[1]) {
+            return 0;
+        }
+        self.columns
+            .get(&(loc[0] >> 4, loc[2] >> 4))
+            .map_or(2, |c| c[Self::index(loc)])
+    }
+    fn solid(&self, p: Point) -> bool {
+        match self.kind(cell(p)) {
+            0 => false,
+            1 => p[1].fract() < 0.5,
+            3 => p[1].fract() >= 0.5,
+            _ => true,
+        }
+    }
+    fn floor(&self, p: Point) -> f64 {
+        let mut y = p[1].floor() - 1.;
+        for dx in [-0.299, 0.299] {
+            for dz in [-0.299, 0.299] {
+                let k = self.kind(cell([p[0] + dx, p[1], p[2] + dz]));
+                if k != 0 {
+                    y = y.max(p[1].floor() + if k == 1 { 0.5 } else { 1. })
+                }
+            }
+        }
+        y
+    }
+    fn collision(&self, p: Point) -> bool {
+        for dx in [-0.299, 0.299] {
+            for dz in [-0.299, 0.299] {
+                for dy in [0.0, 0.9, 1.79] {
+                    if self.solid([p[0] + dx, p[1] + dy, p[2] + dz]) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+    fn visible_blocks(&self, eye: Point) -> Vec<Cell> {
+        let [x, y, z] = cell(eye);
+        let mut blocks = Vec::new();
+        for a in (x - 6).max(-20)..=(x + 6).min(20) {
+            for b in (y - 4).max(72)..=(y + 4).min(85) {
+                for c in (z - 5).max(-6)..=(z + 5).min(6) {
+                    let dest = [a, b, c];
+                    if self.kind(dest) != 4 {
+                        continue;
+                    }
+                    let center = dest.map(|v| v as f64 + 0.5);
+                    if self.mine_face(eye, center, 6.5).is_some() {
+                        blocks.push(dest);
+                    }
+                }
+            }
+        }
+        blocks
+    }
+    fn mine_face(&self, eye: Point, center: Point, reach: f64) -> Option<(u8, Point)> {
+        let mut sides = Vec::new();
+        for (id, axis_i, delta) in SIDES {
+            if (eye[axis_i] - center[axis_i]) * delta < 0.5 {
+                continue;
+            }
+            let dest = axis(center, axis_i, delta * 0.501);
+            let d = dist(eye, dest);
+            if d <= reach && self.clear(eye, dest) {
+                sides.push((id, dest, d));
+            }
+        }
+        sides
+            .into_iter()
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(id, p, _)| (id as u8, p))
+    }
+    fn clear(&self, from: Point, to: Point) -> bool {
+        let n = (dist(from, to) * 8.0).ceil() as i32;
+        !(1..n).any(|i| {
+            self.solid(std::array::from_fn(|a| {
+                from[a] + (to[a] - from[a]) * i as f64 / n as f64
+            }))
+        })
+    }
+}
+
+// Java face index, axis and sign of the outward normal.
+const SIDES: [(i32, usize, f64); 6] = [
+    (1, 1, 1.),
+    (0, 1, -1.),
+    (2, 2, -1.),
+    (3, 2, 1.),
+    (4, 0, -1.),
+    (5, 0, 1.),
+];
+pub struct Player {
+    pub name: String,
+    pub online: bool,
+    pub tick: u64,
+    map: Map,
+    enemies: HashMap<i32, (String, Point)>,
+    known: HashMap<u128, String>,
+    entity: i32,
+    ready: bool,
+    pos: Point,
+    yaw: f32,
+    pitch: f32,
+    velocity: Point,
+    destination: Option<[f64; 2]>,
+    points: u32,
+    jump: bool,
+    last_health: f32,
+    bow: u8,
+    seq: i32,
+    cooldown: u8,
+    pub outgoing: Vec<S>,
+    pub repeat: bool,
+    join_after: u64,
+    auto_join: bool,
+    auto: bool,
+    joined: bool,
+    armed: bool,
+    ammo: bool,
+    route: std::collections::VecDeque<[f64; 2]>,
+    goals: [i32; 2],
+    bar: String,
+    lane: f64,
+    role: u8,
+    last_attack: u64,
+    last_action: u64,
+    rivals: std::collections::HashSet<String>,
+    aim: u8,
+    look_dirty: bool,
+    strikes: u32,
+    shots: u32,
+    style: u64,
+    pass: u64,
+    pivot: f64,
+    last_build: u64,
+    digging: Option<(Cell, u8, u8)>,
+    built: u32,
+    removed: u32,
+    deaths: u32,
+    voids: u32,
+    sprinting: bool,
+    budget: f64,
+    seen: std::collections::VecDeque<String>,
+    warps: u32,
+}
+impl Player {
+    fn end(&self) -> f64 {
+        if self.name.starts_with("MxBlue") {
+            44.5
+        } else {
+            -43.5
+        }
+    }
+    pub fn new(name: String, auto_join: bool, auto: bool, seed: u64) -> Self {
+        let rivals = if name.starts_with("MxBlue") {
+            "MxRed"
+        } else {
+            "MxBlue"
+        };
+        let known = (1..=4)
+            .map(|n| {
+                let v = format!("{rivals}{n}");
+                (offline_uuid(&v), v)
+            })
+            .collect();
+        let role = name.chars().last().unwrap().to_digit(10).unwrap() as u8;
+        let style = seed
+            .wrapping_add(u64::from(role) * 13 + if name.starts_with("MxBlue") { 0 } else { 101 });
+        Self {
+            repeat: false,
+            join_after: 25,
+            style,
+            pass: 0,
+            pivot: 0.,
+            last_build: 0,
+            digging: None,
+            built: 0,
+            removed: 0,
+            deaths: 0,
+            voids: 0,
+            sprinting: false,
+            rivals: Default::default(),
+            aim: 0,
+            look_dirty: false,
+            strikes: 0,
+            shots: 0,
+            auto_join,
+            auto,
+            joined: false,
+            armed: false,
+            ammo: false,
+            route: Default::default(),
+            goals: [0, 0],
+            bar: String::new(),
+            lane: if role % 2 == 1 { 4.5 } else { -3.5 },
+            role,
+            last_attack: 0,
+            last_action: 0,
+            name,
+            online: true,
+            tick: 0,
+            map: Map::default(),
+            enemies: HashMap::new(),
+            known,
+            entity: -1,
+            ready: false,
+            pos: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+            velocity: [0.; 3],
+            destination: None,
+            points: 0,
+            jump: false,
+            last_health: 20.0,
+            bow: 0,
+            seq: 0,
+            cooldown: 0,
+            outgoing: Vec::new(),
+            budget: 3.,
+            seen: Default::default(),
+            warps: 0,
+        }
+    }
+    fn variation(&self, slot: u64) -> u64 {
+        // Vary practice bot timing independently of the rules enforced by the server.
+        let cycle = self.pass.wrapping_mul(127).wrapping_add(slot);
+        let k = self
+            .style
+            .wrapping_mul(65537)
+            .wrapping_add(cycle)
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (k ^ (k >> 23)).wrapping_mul(1380596713) >> 32
+    }
+    fn reset(&mut self) {
+        self.velocity = [0.; 3];
+        self.route.clear();
+        self.destination = None;
+        self.bow = 0;
+        self.aim = 0;
+        self.look_dirty = false;
+        self.jump = false;
+        self.digging = None;
+        self.sprinting = false;
+        self.cooldown = 0;
+        self.pivot = 0.;
+        self.pass += 1;
+    }
+    pub fn receive(&mut self, packet: C) {
+        match packet {
+            C::SetScore(a) if a.objective == "mxScore" => match a.owner.as_str() {
+                "Blue" => self.goals[0] = a.score,
+                "Red" => self.goals[1] = a.score,
+                _ => {}
+            },
+            C::SetActionBarText(a) => {
+                self.bar = horizon_protocol::text::plain(&a.text, &Default::default());
+            }
+            C::SystemChat(a) if a.overlay => {
+                self.bar = horizon_protocol::text::plain(&a.content, &Default::default());
+            }
+            C::PlayerInfoUpdate(u) => {
+                for i in u.entries {
+                    if let Some(n) = i.name {
+                        self.known.insert(i.uuid, n);
+                    }
+                }
+            }
+            C::SetPlayerTeam(t) if t.name == "mxBlue" || t.name == "mxRed" => {
+                let added = matches!(t.method, 0 | 3);
+                let rival = t.name == if self.end() > 0. { "mxRed" } else { "mxBlue" };
+                for name in t.players {
+                    if name == self.name {
+                        if !added && self.joined && self.repeat && self.auto {
+                            self.auto_join = true;
+                            self.join_after = self.tick + 45;
+                        }
+                        self.joined = added;
+                        if !added {
+                            self.armed = false;
+                        }
+                    }
+                    if rival && added {
+                        self.rivals.insert(name);
+                    } else {
+                        self.rivals.remove(&name);
+                    }
+                }
+            }
+            C::ContainerSetContent(a) if a.container == 0 => {
+                if a.items.len() >= 45 {
+                    self.armed = a.items[36].as_ref().is_some_and(|i| i.item == 1045);
+                    self.ammo = a.items.iter().flatten().any(|i| i.item == 1009);
+                }
+            }
+            C::ContainerSetSlot(a) if a.container == 0 => {
+                if a.slot == 36 {
+                    self.armed = a.item.as_ref().is_some_and(|i| i.item == 1045);
+                }
+                if a.slot == 44 {
+                    self.ammo = a.item.as_ref().is_some_and(|i| i.item == 1009);
+                }
+            }
+            C::SetPlayerInventory(a) => {
+                if a.slot == 0 {
+                    self.armed = a.item.as_ref().is_some_and(|i| i.item == 1045);
+                }
+                if a.slot == 8 {
+                    self.ammo = a.item.as_ref().is_some_and(|i| i.item == 1009);
+                }
+            }
+            C::Login(a) => self.entity = a.player_id,
+            C::KeepAlive(a) => self.outgoing.push(S::KeepAlive(a)),
+            C::Ping(a) => self.outgoing.push(S::Pong(a)),
+            C::ChunkBatchFinished(_) => {
+                self.outgoing
+                    .push(S::ChunkBatchReceived(p::ChunkBatchReceived {
+                        chunks_per_tick: 5.,
+                    }))
+            }
+            C::LevelChunkWithLight(a) => self.map.column(&a),
+            C::ForgetLevelChunk(a) => {
+                self.map.columns.remove(&(a.pos[0], a.pos[1]));
+            }
+            C::BlockUpdate(a) => self.map.set(a.pos, a.state),
+            C::SectionBlocksUpdate(a) => {
+                let [x, y, z] = a.section.map(|v| v * 16);
+                for v in a.changes {
+                    self.map.set(
+                        [
+                            x + ((v >> 8) & 15) as i32,
+                            y + (v & 15) as i32,
+                            z + ((v >> 4) & 15) as i32,
+                        ],
+                        (v >> 12) as i32,
+                    );
+                }
+            }
+            C::PlayerPosition(a) => {
+                if self.ready && dist(self.pos, a.position) > 3.0 {
+                    self.warps += 1;
+                    if self.pos[1] < 67. && self.armed {
+                        self.voids += 1;
+                    }
+                }
+                self.reset();
+                for i in 0..3 {
+                    self.pos[i] = a.position[i]
+                        + if a.relatives & (1 << i) != 0 {
+                            self.pos[i]
+                        } else {
+                            0.0
+                        };
+                }
+                self.yaw = a.yaw + if a.relatives & 8 != 0 { self.yaw } else { 0.0 };
+                self.pitch = a.pitch
+                    + if a.relatives & 16 != 0 {
+                        self.pitch
+                    } else {
+                        0.0
+                    };
+                let [x, y, z] = self.pos;
+                self.outgoing
+                    .push(S::AcceptTeleportation(p::AcceptTeleportation {
+                        id: a.teleport,
+                        x,
+                        y,
+                        z,
+                        yaw: self.yaw,
+                        pitch: self.pitch,
+                    }));
+                if !self.ready {
+                    self.ready = true;
+                    self.outgoing.push(S::PlayerLoaded(Empty));
+                }
+            }
+            C::SetHealth(a) => {
+                if a.health <= 0. && self.last_health > 0. {
+                    self.deaths += 1;
+                    self.reset();
+                    self.outgoing
+                        .push(S::ClientCommand(p::ClientCommand { action: 0 }));
+                }
+                self.last_health = a.health;
+            }
+            C::Respawn(_) => {
+                self.reset();
+                self.last_health = 20.;
+                self.ready = false;
+            }
+            C::SetEntityMotion(a) if a.id == self.entity => self.velocity = a.velocity,
+            C::AddEntity(a) => {
+                if let Some(n) = self.known.get(&a.uuid) {
+                    self.enemies.insert(a.id, (n.clone(), a.position));
+                }
+            }
+            C::RemoveEntities(a) => {
+                for id in a.ids {
+                    self.enemies.remove(&id);
+                }
+            }
+            C::TeleportEntity(a) => {
+                if let Some((_, p)) = self.enemies.get_mut(&a.id) {
+                    *p = a.position;
+                }
+            }
+            C::EntityPositionSync(a) => {
+                if let Some((_, p)) = self.enemies.get_mut(&a.id) {
+                    *p = a.path.end();
+                }
+            }
+            C::MoveEntityPos(p::MoveEntityPos(m)) | C::MoveEntityPosRot(p::MoveEntityPosRot(m)) => {
+                if let Some((_, p)) = self.enemies.get_mut(&m.id)
+                    && let Some(d) = m.delta
+                {
+                    *p = d.end(*p);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn in_world(&self) -> bool {
+        let [x, y, z] = cell(self.pos);
+        self.ready
+            && self.online
+            && (65..93).contains(&y)
+            && self.map.columns.contains_key(&(x >> 4, z >> 4))
+    }
+    fn visible(&self, range: f64) -> impl Iterator<Item = (i32, &String, Point, f64)> {
+        self.enemies.iter().filter_map(move |(&id, (n, p))| {
+            let d = dist(*p, self.pos);
+            (self.rivals.contains(n)
+                && d <= range
+                && self.map.clear(axis(self.pos, 1, 1.62), axis(*p, 1, 1.32)))
+            .then_some((id, n, *p, d))
+        })
+    }
+    pub fn snapshot(&self) -> Value {
+        let blocks = if self.in_world() {
+            self.map.visible_blocks(axis(self.pos, 1, 1.62))
+        } else {
+            Vec::new()
+        };
+        let nearby: Vec<_> = self
+            .visible(24.)
+            .map(|(_, n, p, d)| json!({"name":n,"pos":p,"distance":d}))
+            .collect();
+        json!({"t":"perception","agent":self.name,"online":self.online,"ready":self.ready,"tick":self.tick,
+            "pos":self.pos,"activity":if self.digging.is_some(){"clearing"}else if self.bow>0{"aiming"}else if !self.armed{"waiting"}else if self.auto&&self.role==2{"defending"}else if self.auto{"auto"}else if self.destination.is_some(){"moving"}else{"idle"},"visible_concrete":blocks,"build_attempts":self.built,"dig_attempts":self.removed,
+            "deaths":self.deaths,"voids":self.voids,"hits_attempted":self.strikes,"bows_fired":self.shots,"active":self.armed,"joined":self.joined,"arrow":self.ammo,"blue":self.goals[0],"red":self.goals[1],"hud":self.bar,"auto":self.auto,"route_steps":self.route.len(),"health":self.last_health,"goal_x":self.end(),"target":self.destination,"columns":self.map.columns.len(),
+            "ground":self.in_world()&&self.map.collision(axis(self.pos,1,-0.01)),"warps":self.warps,"falls_in_goal":self.points,"opponents":nearby})
+    }
+    fn arm(&mut self, slot: i16) {
+        self.outgoing
+            .push(S::SetCarriedItem(p::SetCarriedItem { slot }));
+    }
+    pub fn intent(
+        &mut self,
+        id: &str,
+        kind: Kind,
+        x: Option<f64>,
+        z: Option<f64>,
+    ) -> Result<(), &'static str> {
+        if !self.online || !self.ready {
+            return Err("offline");
+        }
+        if id.is_empty()
+            || id.len() > 40
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("id");
+        }
+        if self.seen.iter().any(|s| s == id) {
+            return Err("duplicate");
+        }
+        if self.budget < 1.0 {
+            return Err("rate_limited");
+        }
+        if !matches!(kind, Kind::MoveTo | Kind::Build | Kind::Dig) && (x.is_some() || z.is_some()) {
+            return Err("coordinates");
+        }
+        if !matches!(kind, Kind::Join | Kind::Leave | Kind::Auto | Kind::Stop) {
+            if !self.in_world() {
+                return Err("outside_arena");
+            }
+            if !self.armed {
+                return Err("waiting");
+            }
+        }
+        if (self.bow > 0 || self.digging.is_some()) && !matches!(kind, Kind::Stop | Kind::Leave) {
+            return Err("busy");
+        }
+        match kind {
+            Kind::Join => {
+                let team = if self.end() > 0. { 1 } else { 2 };
+                self.outgoing.push(S::ChatCommand(p::ChatCommand {
+                    command: format!("trigger mx set {team}"),
+                }));
+            }
+            Kind::Goal => {
+                self.auto = false;
+                self.run_to_goal()
+            }
+            Kind::Auto => {
+                self.auto = true;
+                self.role = self.name.as_bytes()[self.name.len() - 1] - b'0';
+                self.route.clear();
+                self.destination = None;
+            }
+            Kind::Leave => {
+                self.auto = false;
+                self.outgoing.push(S::ChatCommand(p::ChatCommand {
+                    command: "trigger mx set 3".into(),
+                }));
+            }
+            Kind::Defend => {
+                self.auto = true;
+                self.role = 2;
+                self.route.clear();
+                self.destination = Some([0.5 - self.end().signum() * 31., 0.5]);
+            }
+            Kind::ReturnHome => {
+                self.auto = false;
+                self.route.clear();
+                self.destination = Some([if self.end() > 0. { -33.5 } else { 34.5 }, 0.5]);
+            }
+            Kind::MoveTo => {
+                let (Some(x), Some(z)) = (x, z) else {
+                    return Err("coordinates");
+                };
+                if !(-45.5..=46.5).contains(&x) || !(-8.0..=9.0).contains(&z) {
+                    return Err("bounds");
+                }
+                self.auto = false;
+                self.route.clear();
+                self.destination = Some([x, z]);
+            }
+            Kind::Stop => {
+                self.auto = false;
+                self.route.clear();
+                self.destination = None;
+                if let Some((pos, direction, _)) = self.digging.take() {
+                    self.seq += 1;
+                    self.outgoing.push(S::PlayerAction(p::PlayerAction {
+                        action: 2,
+                        pos,
+                        direction,
+                        sequence: self.seq,
+                    }));
+                    self.arm(0);
+                }
+                if self.bow > 0 {
+                    self.arm(0);
+                    self.bow = 0;
+                }
+            }
+            Kind::Jump => self.jump = true,
+            Kind::Hit | Kind::Shoot => {
+                if self.cooldown > 0 {
+                    return Err("cooldown");
+                }
+                if kind == Kind::Shoot && !self.ammo {
+                    return Err("no_arrow");
+                }
+                let range = if kind == Kind::Hit { 2.85 } else { 24. };
+                let target = self
+                    .visible(range)
+                    .min_by(|a, b| a.3.total_cmp(&b.3))
+                    .map(|(id, _, p, d)| (id, p, d));
+                let Some((id, p, d)) = target else {
+                    return Err("no_target");
+                };
+                self.yaw = facing(self.pos, p);
+                self.pitch = (self.pos[1] + 0.25 - p[1]).atan2(d).to_degrees() as f32;
+                // Reuse this tick's position update. Never send two movements per tick.
+                self.aim = if kind == Kind::Shoot { 25 } else { 3 };
+                self.look_dirty = true;
+                if kind == Kind::Hit {
+                    self.strikes += 1;
+                    self.arm(0);
+                    self.outgoing.push(S::Attack(p::Attack { id }));
+                    self.outgoing.push(S::Punch(Empty));
+                    self.cooldown = 13;
+                } else {
+                    self.destination = None;
+                    self.route.clear();
+                    self.arm(1);
+                    self.pitch -= d as f32 * 0.18;
+                    self.seq += 1;
+                    self.outgoing.push(S::UseItem(p::UseItem {
+                        hand: 0,
+                        sequence: self.seq,
+                        yaw: self.yaw,
+                        pitch: self.pitch,
+                    }));
+                    self.bow = 22;
+                    self.cooldown = 22;
+                }
+            }
+            Kind::Build | Kind::Dig => {
+                if self.cooldown > 0 {
+                    return Err("cooldown");
+                }
+                let [tx, tz] = match (x, z) {
+                    (None, None) => [
+                        (self.pos[0] + self.end().signum() * 1.5).floor() as i32,
+                        self.pos[2].floor() as i32,
+                    ],
+                    (Some(a), Some(b)) if a.fract() == 0. && b.fract() == 0. => {
+                        [a as i32, b as i32]
+                    }
+                    _ => return Err("coordinates"),
+                };
+                if !(-20..=20).contains(&tx) || !(-6..=6).contains(&tz) {
+                    return Err("bounds");
+                }
+                let eye = axis(self.pos, 1, 1.62);
+                let h = (72..=85).rev().find(|&y| self.map.kind([tx, y, tz]) != 0);
+                match kind {
+                    Kind::Build => {
+                        let y = h.map_or(79, |v| v + 1);
+                        if y > 85 {
+                            return Err("height");
+                        }
+                        let target = [tx, y, tz];
+                        let center = target.map(|v| v as f64 + 0.5);
+                        if (center[0] - self.pos[0]).abs() < 0.8
+                            && (center[2] - self.pos[2]).abs() < 0.8
+                            && (center[1] - self.pos[1]) > -0.5
+                            && (center[1] - self.pos[1]) < 2.3
+                        {
+                            return Err("occupied");
+                        }
+                        let mut surface = None;
+                        for (face, a, sign) in SIDES {
+                            let support = cell(axis(center, a, -sign));
+                            if !matches!(self.map.kind(support), 4 | 5) {
+                                continue;
+                            }
+                            let point = axis(center, a, -sign * 0.499);
+                            if (eye[a] - point[a]) * sign < 0.
+                                || dist(eye, point) > 4.25
+                                || !self.map.clear(eye, point)
+                            {
+                                continue;
+                            }
+                            let mut cursor = [0.5; 3];
+                            cursor[a] = if sign > 0. { 1. } else { 0. };
+                            surface = Some((support, face, cursor, point));
+                            break;
+                        }
+                        let Some((pos, face, cursor, point)) = surface else {
+                            return Err("blocked");
+                        };
+                        self.face(eye, point);
+                        self.arm(3);
+                        self.seq += 1;
+                        self.built += 1;
+                        self.outgoing.push(S::UseItemOn(p::UseItemOn {
+                            hand: 0,
+                            pos,
+                            face,
+                            cursor,
+                            world_border: false,
+                            inside: false,
+                            sequence: self.seq,
+                        }));
+                        self.outgoing.push(S::Punch(Empty));
+                        self.cooldown = 6;
+                    }
+                    Kind::Dig => {
+                        let Some(y) = h else { return Err("empty") };
+                        let pos = [tx, y, tz];
+                        if self.map.kind(pos) != 4 {
+                            return Err("protected");
+                        }
+                        self.start_dig(pos)?;
+                        self.destination = None;
+                        self.route.clear();
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        self.budget = (self.budget - 1.).max(0.);
+        if self.seen.len() >= 128 {
+            self.seen.pop_front();
+        }
+        self.seen.push_back(id.to_string());
+        Ok(())
+    }
+    fn start_dig(&mut self, pos: Cell) -> Result<(), &'static str> {
+        let [x, y, z] = pos;
+        if !(-20..=20).contains(&x)
+            || !(72..=85).contains(&y)
+            || !(-6..=6).contains(&z)
+            || self.map.kind(pos) != 4
+        {
+            return Err("protected");
+        }
+        let eye = axis(self.pos, 1, 1.62);
+        let center = pos.map(|v| v as f64 + 0.5);
+        let Some((direction, point)) = self.map.mine_face(eye, center, 4.25) else {
+            return Err("blocked");
+        };
+        self.face(eye, point);
+        self.arm(2);
+        self.seq += 1;
+        self.removed += 1;
+        self.outgoing.push(S::PlayerAction(p::PlayerAction {
+            action: 0,
+            pos,
+            direction,
+            sequence: self.seq,
+        }));
+        self.outgoing.push(S::Punch(Empty));
+        self.digging = Some((pos, direction, 9));
+        self.cooldown = 12;
+        Ok(())
+    }
+
+    // A single goal order includes obstacle handling. Only use information in loaded chunks.
+    // Jump over one block. With a low ceiling, make a two-block door at the player's feet.
+    fn clear_route(&mut self) {
+        if self.route.is_empty()
+            || self.cooldown != 0
+            || self.digging.is_some()
+            || self.bow > 0
+            || !self.map.collision(axis(self.pos, 1, -0.01))
+            || self.pos[1].fract() != 0.
+        {
+            return;
+        }
+        let Some([x, _]) = self.destination else {
+            return;
+        };
+        let dir = (x - self.pos[0]).signum();
+        if (x - self.pos[0]).abs() < 0.5 || self.pos[0].abs() > 22.5 {
+            return;
+        }
+        let y = self.pos[1] as i32;
+        for gap in [0.52, 0.95] {
+            let tx = (self.pos[0] + dir * gap).floor() as i32;
+            if tx == self.pos[0].floor() as i32 {
+                continue;
+            }
+            for edge in [0., -0.296, 0.296] {
+                let z = (self.pos[2] + edge).floor() as i32;
+                let low = [tx, y, z];
+                let high = [tx, y + 1, z];
+                if self.map.kind(high) == 4 {
+                    if self.start_dig(high).is_ok() {
+                        return;
+                    }
+                } else if self.map.kind(low) == 4
+                    && self.map.kind([tx, y + 2, z]) != 0
+                    && self.start_dig(low).is_ok()
+                {
+                    return;
+                }
+            }
+        }
+    }
+    fn face(&mut self, eye: Point, point: Point) {
+        self.yaw = facing(eye, point);
+        self.pitch = (eye[1] - point[1])
+            .atan2((eye[0] - point[0]).hypot(eye[2] - point[2]))
+            .to_degrees() as f32;
+        self.look_dirty = true;
+        self.aim = 4;
+    }
+    pub fn update(&mut self) {
+        self.tick += 1;
+        self.budget = (self.budget + 0.05).min(3.);
+        self.cooldown = self.cooldown.saturating_sub(1);
+        if !self.ready {
+            return;
+        }
+        if self.auto_join && self.tick >= self.join_after {
+            self.auto_join = false;
+            let _ = self.intent(&format!("entry-{}", self.tick), Kind::Join, None, None);
+        }
+        if self.armed && self.in_world() && self.last_health > 0. {
+            self.clear_route();
+        }
+        if self.auto
+            && self.digging.is_none()
+            && self.armed
+            && self.in_world()
+            && self.bow == 0
+            && self.tick % 4 == 0
+        {
+            self.play();
+        }
+
+        if let Some((pos, direction, t)) = self.digging.take() {
+            if t > 1 {
+                self.digging = Some((pos, direction, t - 1));
+                if t == 5 {
+                    self.outgoing.push(S::Punch(Empty));
+                }
+            } else {
+                self.seq += 1;
+                self.outgoing.push(S::PlayerAction(p::PlayerAction {
+                    action: 3,
+                    pos,
+                    direction,
+                    sequence: self.seq,
+                }));
+                self.arm(0);
+            }
+        }
+        if self.bow > 0 {
+            self.bow -= 1;
+            if self.bow == 0 {
+                self.shots += 1;
+                self.outgoing.push(S::PlayerAction(p::PlayerAction {
+                    action: 6,
+                    pos: [0; 3],
+                    direction: 0,
+                    sequence: 0,
+                }));
+                self.arm(0);
+            }
+        }
+        if self.in_world() && self.armed && self.last_health > 0. {
+            self.walk();
+        }
+        self.outgoing.push(S::ClientTickEnd(Empty));
+    }
+    fn run_to_goal(&mut self) {
+        self.route.clear();
+        let dir = self.end().signum();
+        let progress = dir * (self.pos[0] - 0.5);
+        let lane = if self.auto {
+            if self.variation(1).is_multiple_of(2) {
+                -3.5
+            } else {
+                4.5
+            }
+        } else {
+            self.lane
+        };
+        if progress < 33.9 {
+            if (self.pos[2] - 0.5).abs() > 0.08 {
+                self.route.push_back([self.pos[0], 0.5]);
+            }
+            self.route.push_back([0.5 + dir * 34., 0.5]);
+        }
+        if progress < 39.9 {
+            if progress < 36.5 {
+                self.route.push_back([0.5 + dir * 34., lane]);
+            }
+            self.route.push_back([0.5 + dir * 41., lane]);
+        }
+        self.route.push_back([0.5 + dir * 41., 0.5]);
+        self.route.push_back([self.end(), 0.5]);
+        self.destination = self.route.pop_front();
+    }
+    fn play(&mut self) {
+        let id = format!("auto-{}", self.tick);
+        let dir = self.end().signum();
+        let x = dir * (self.pos[0] - 0.5);
+        let in_bridge = x.abs() < 20.;
+        let target = self
+            .visible(23.)
+            .min_by(|a, b| a.3.total_cmp(&b.3))
+            .map(|(_, _, p, d)| (p, d));
+        let striker = self.role == 1 || self.role == 3;
+        // Stagger reaction times so runners have a chance to slip through.
+        let turn = match self.role {
+            1 => 24,
+            2 => 16,
+            3 => 20,
+            _ => 20,
+        } + 4 * (self.variation(2) % 3);
+        let offset = 4 * (self.variation(3) % 13);
+        let react = (self.tick + offset) % turn < 4;
+        if let Some((p, d)) = target {
+            let ahead = (p[0] - self.pos[0]) * dir;
+            // Run past a defender once clear.
+            if react
+                && d < 2.82
+                && (!striker || ahead > 0.0)
+                && self.cooldown == 0
+                && self.tick > self.last_attack + 13
+                && self.intent(&id, Kind::Hit, None, None).is_ok()
+            {
+                self.last_attack = self.tick;
+                return;
+            }
+            if (self.role == 2 || self.role == 4 && x < -12.)
+                && self.ammo
+                && d > 6.3
+                && d < 17.5
+                && self.tick > self.last_action + 102 + self.variation(6) % 30
+                && self.cooldown == 0
+                && self.intent(&id, Kind::Shoot, None, None).is_ok()
+            {
+                self.last_action = self.tick;
+                return;
+            }
+            if striker && ahead > 2.8 && ahead < 4.9 && in_bridge {
+                self.jump = true;
+            }
+            // A guard leaves the post when a runner reaches the island.
+            if self.role == 2 && d < 8. && (p[0] - 0.5) * dir < -21. && p[1] > 78.5 {
+                self.destination = Some([p[0].clamp(-34.5, 35.5), p[2].clamp(-3.5, 4.5)]);
+                return;
+            }
+        }
+        if in_bridge && self.cooldown == 0 && self.pos[1] == 80. {
+            // Widen the path at the edge without sealing off the main route.
+            if self.role == 3
+                && self.tick > self.last_build + 36
+                && self.budget > 1.75
+                && x.abs() < 17.
+                && (self.pos[2] - 0.5).abs() > 0.51
+            {
+                let bx = (self.pos[0] + dir * 1.5).floor();
+                let bz = (self.pos[2] - 0.5).signum();
+                if self.map.kind([bx as i32, 79, bz as i32]) == 0
+                    && self.intent(&id, Kind::Build, Some(bx), Some(bz)).is_ok()
+                {
+                    self.last_build = self.tick;
+                    return;
+                }
+            }
+        }
+        if self.destination.is_none() {
+            if self.role == 2 {
+                let pad = 0.5 - dir * (28. + (self.variation(5) % 4) as f64);
+                if (pad - self.pos[0]).abs() > 0.3 || (self.pos[2] - 0.5).abs() > 0.3 {
+                    self.destination = Some([pad, 0.5]);
+                }
+            } else {
+                // Vary the crossing position on each life.
+                let side = if self.role == 3 { -dir } else { dir };
+                self.pivot = side
+                    * if self.role == 3 {
+                        0.55
+                    } else if self.role == 4 {
+                        -0.1
+                    } else {
+                        0.215
+                    };
+                if self.variation(4).is_multiple_of(2) {
+                    self.pivot *= -1.;
+                }
+                self.run_to_goal();
+            }
+        }
+    }
+    fn walk(&mut self) {
+        let mut jump = self.jump;
+        self.jump = false;
+        let ground = self.map.collision(axis(self.pos, 1, -0.01));
+        let mut wish = [0.; 3];
+        let sprint = self.auto
+            && self.role != 2
+            && self.digging.is_none()
+            && self.destination.is_some()
+            && self.aim == 0
+            && self.bow == 0;
+        if self.sprinting != sprint {
+            self.sprinting = sprint;
+            self.outgoing.push(S::PlayerCommand(p::PlayerCommand {
+                id: self.entity,
+                action: if sprint { 1 } else { 2 },
+                data: 0,
+            }));
+        }
+        if self.digging.is_none()
+            && let Some([x, mut z]) = self.destination
+        {
+            let crossing = self.auto
+                && self.role != 2
+                && (self.pos[0] - 0.5).abs() < 19.
+                && (z - 0.5).abs() < 0.01
+                && (x - 0.5) * self.end().signum() > 30.;
+            if crossing {
+                z += self.pivot;
+            }
+            let dx = x - self.pos[0];
+            let dz = z - self.pos[2];
+            let horizontal = dx.hypot(dz);
+            if horizontal <= 0.055 {
+                self.destination = self.route.pop_front();
+            } else {
+                // Line up with the single-block bridge.
+                let center = (z - 0.5).abs() < 0.01
+                    && dz.abs() > 0.06
+                    && self.pos[0].abs() > 20.
+                    && self.pos[0].abs() < 36.;
+                let shift = crossing && (self.pos[2] - z).abs() > 0.06;
+                let dir = if center {
+                    [0., 0., dz.signum()]
+                } else if shift {
+                    let side = (dz * 3.6).clamp(-0.66, 0.66);
+                    [(1. - side * side).sqrt() * dx.signum(), 0., side]
+                } else {
+                    [dx / horizontal, 0., dz / horizontal]
+                };
+                let speed = if center {
+                    dz.abs().min(0.20)
+                } else {
+                    horizontal.min(if sprint { 0.264 } else { 0.205 })
+                };
+                for i in [0, 2] {
+                    wish[i] = dir[i] * speed;
+                }
+                if self.aim == 0 {
+                    self.yaw = facing(self.pos, axis(axis(self.pos, 0, wish[0]), 2, wish[2]));
+                    self.pitch = 0.;
+                }
+                let front = axis(axis(self.pos, 0, dir[0] * 0.68), 2, dir[2] * 0.68);
+                if self.map.collision(axis(front, 1, 0.51))
+                    && !self.map.collision(axis(front, 1, 1.01))
+                {
+                    jump = true;
+                }
+            }
+        }
+        if jump && ground {
+            self.velocity[1] = 0.42
+        }
+        if !ground || self.velocity[1] > 0.0 {
+            self.velocity[1] = self.velocity[1].max(-0.94);
+            let p = axis(self.pos, 1, self.velocity[1]);
+            if self.map.collision(p) {
+                if self.velocity[1] < 0. {
+                    self.pos[1] = self.map.floor(p);
+                }
+                self.velocity[1] = 0.;
+            } else {
+                self.pos = p;
+                self.velocity[1] = (self.velocity[1] - 0.08) * 0.98;
+            }
+        } else {
+            self.velocity[1] = 0.;
+        }
+        for i in [0, 2] {
+            let p = axis(self.pos, i, self.velocity[i] + wish[i]);
+            if !self.map.collision(p) {
+                self.pos = p;
+            } else if ground && !self.map.collision(axis(p, 1, 0.5)) {
+                self.pos = axis(p, 1, 0.5);
+            }
+            self.velocity[i] *= if ground { 0.54 } else { 0.91 };
+        }
+        if self.pos[1] < 79.
+            && (self.pos[0] - self.end()).abs() < 1.5
+            && (self.pos[2] - 0.5).abs() < 1.5
+            && self.destination.take().is_some()
+        {
+            self.points += 1;
+        }
+        let [x, y, z] = self.pos;
+        let grounded = self.map.collision(axis(self.pos, 1, -0.01)) && self.velocity[1] <= 0.;
+        self.aim = self.aim.saturating_sub(1);
+        if self.look_dirty
+            || self.destination.is_some()
+            || self.velocity.iter().any(|v| v.abs() > 0.001)
+            || self.tick % 20 == 0
+            || !grounded
+        {
+            self.look_dirty = false;
+            self.outgoing.push(S::PlayerInput(p::PlayerInput {
+                flags: u8::from(self.destination.is_some())
+                    | (u8::from(jump) << 4)
+                    | (u8::from(self.sprinting) << 6),
+            }));
+            self.outgoing.push(S::MovePlayerPosRot(p::MovePlayerPosRot {
+                x,
+                y,
+                z,
+                yaw: self.yaw,
+                pitch: self.pitch,
+                flags: u8::from(grounded),
+            }));
+        }
+    }
+}

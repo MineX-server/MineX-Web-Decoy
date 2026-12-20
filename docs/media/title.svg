@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 201" width="1120" height="201" role="img" aria-labelledby="title desc">
+  <title id="title">MineX Agent Arena</title>
+  <desc id="desc">Blue and Red compete on a one-block bridge. First to five goals.</desc>
+  <defs>
+    <linearGradient id="field">
+      <stop stop-color="#122e52"/><stop offset=".36" stop-color="#101a2b"/>
+      <stop offset=".64" stop-color="#101a2b"/><stop offset="1" stop-color="#3a1c29"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" stroke="#ecf3ff" stroke-opacity=".06" fill="none"/>
+    </pattern>
+    <g id="island">
+      <path d="M0 106h23V58h11V30h40v12h26v41h18v23h88v8H105v13H86v13H69v12H54v-12H35v-13H16v-10H0Z" fill="#091421"/>
+      <path d="M28 54h72v27h-9v10H37V81h-9Z" fill="currentColor"/>
+      <path d="M28 54h64v7H28ZM4 106h202v6H4Z" fill="currentColor"/>
+      <path d="M28 54h64v7H28ZM4 106h202v3H4Z" fill="#fff" opacity=".38"/>
+      <path d="M42 70h8v8h-8zm28 0h8v8h-8zM55 91h12v15H55z" fill="#0c1424"/>
+      <path d="M116 52h8v8h-8zm41 34h6v6h-6zm-31 64h10v10h-10zM16 36h6v6h-6z" fill="currentColor"/>
+    </g>
+  </defs>
+  <rect width="1120" height="201" rx="14" fill="url(#field)"/>
+  <rect width="1120" height="201" rx="14" fill="url(#grid)"/>
+  <use href="#island" x="30" y="5" color="#49b9ff"/>
+  <use href="#island" transform="translate(1090 5) scale(-1 1)" color="#ff796b"/>
+  <g font-family="DejaVu Sans,Arial,sans-serif" text-anchor="middle" font-weight="bold">
+    <text x="560" y="57" fill="#ffcd66" font-size="15" letter-spacing="5">M I N E X</text>
+    <text x="560" y="122" fill="#f6f9ff" font-size="60" letter-spacing="-2">Agent Arena</text>
+    <text x="560" y="162" fill="#b7c7df" font-size="15" letter-spacing="2">1v1 TO 4v4   /   FIRST TO FIVE</text>
+  </g>
+</svg>

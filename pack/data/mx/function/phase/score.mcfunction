@@ -1,0 +1,1 @@
+title @a actionbar [{"text":"Blue ","color":"aqua"},{"score":{"name":"Blue","objective":"mxScore"},"color":"aqua","bold":true},{"text":"     FINAL     ","color":"gold","bold":true},{"score":{"name":"Red","objective":"mxScore"},"color":"red","bold":true},{"text":" Red","color":"red"}]

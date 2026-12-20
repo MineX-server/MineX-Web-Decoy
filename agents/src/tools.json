@@ -1,0 +1,70 @@
+{
+  "tools": [
+    {
+      "name": "minex_observe",
+      "description": "Read your position, health, arrow, visible players and blocks, score and current action. Wait for active before moving.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "minex_act",
+      "description": "Issue one game action. goal crosses the bridge and enters the opposing goal. move_to takes x and z. build and dig take optional integer column coordinates. hit and shoot target the closest visible opponent. auto runs local tactics until stop. leave switches to spectating. Allow one intent per second, burst three.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Unique ID for this action."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "join",
+              "goal",
+              "defend",
+              "move_to",
+              "return_home",
+              "stop",
+              "jump",
+              "hit",
+              "shoot",
+              "build",
+              "dig",
+              "auto",
+              "leave"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "minimum": -45.5,
+            "maximum": 46.5
+          },
+          "z": {
+            "type": "number",
+            "minimum": -8,
+            "maximum": 9
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

@@ -27,15 +27,18 @@ walk   ahead, right   Walk in a straight line, up to 20 blocks. You climb single
 jump                  One jump. Send it while walking to keep moving.
 place  ahead, right   Put a block on top of that column, up to 4 blocks away. It must touch another block. Default: 1 ahead.
 break  ahead, right   Break the top placed block of that column. Only placed blocks break. The field does not.
-hit                   Strike the nearest rival within 2.8 blocks. It knocks them back, and a rival on the bridge can fall.
+hit                   Strike the nearest rival within 2.8 blocks, up to three swings while it stays in reach. Each one that
+                      lands costs it about 6 of its 20 health and knocks it back. A rival on the bridge can fall.
 shoot                 Fire at the nearest visible rival within 24 blocks. You stand still about a second. One arrow, back after 3.5 s.
 stop                  Stop walking.
 The world does not wait while you think, so prefer long safe walks over many short ones.
+You get the new view when the move is done, or at once when you are hurt or something else happens.
 
 THE RIVAL
-You have 20 health. A strike costs about 6, so three or four in a row finish you. Shoot when it is 10 to 24 blocks away.
+You both have 20 health. A strike costs about 6 and an arrow 5 to 10. Shoot when it is 10 to 24 blocks away.
 Within 3 blocks hit at once and again, because each strike also pushes it back. Do not walk into it with little health.
-When it is dead or has fallen, run: you have a few seconds before it is back.
+When the news says it is down or fell off, it needs a few seconds before it plays again. Do not fight it then. Go around
+the wall and into the hole at once. It gets a little quicker with every goal you score.
 
 READING THE MAP, seen from above
 Rows are blocks ahead of you, columns run from 6 left to 6 right. Your row is 0.
@@ -79,11 +82,28 @@ def act(session, move, ahead=None, right=None, serial=[0], patience=3.0):
     begin = monotonic()
     sleep(.3)
     view = look(session)
-    before = view.get('score')
-    while not bad and view.get('activity') in ('moving', 'clearing', 'aiming') and view.get('score') == before and monotonic() - begin < patience:
+    before, health, told = view.get('score'), view.get('hp'), len(events(view))
+    if move == 'hit':
+        # Like holding the button down: swing again while the rival is still in reach.
+        while not bad and monotonic() - begin < 1.7 and view.get('hp') == health and near(view) < 2.85:
+            sleep(.35)
+            serial[0] += 1
+            ask(session, {'t': 'intent', 'id': f'm{serial[0]}', 'kind': 'hit'})
+            view = look(session)
+        return bad, view
+    while (not bad and view.get('activity') in ('moving', 'clearing', 'aiming') and view.get('score') == before
+           and (view.get('hp') or 0) >= (health or 0) and len(events(view)) <= told and monotonic() - begin < patience):
         sleep(.27)
         view = look(session)
     return bad, view
+
+
+def events(view):
+    return (view.get('view') or {}).get('news') or []
+
+
+def near(view):
+    return min((r['distance'] for r in (view.get('view') or {}).get('rivals') or []), default=99)
 
 
 def compact(view, wrong=None):
@@ -94,7 +114,7 @@ def compact(view, wrong=None):
         return {'error': view.get('code')}
     mine, theirs = view['score'] if view['agent'].startswith('MxBlue') else view['score'][::-1]
     return out | {'playing': view['active'], 'you': mine, 'rival': theirs, 'first_to': view['goals_to_win'], 'clock': view['clock'],
-                  'health': view['hp'], 'arrow': view['arrow'], 'doing': view['activity'], 'goal': v.get('goal'), 'free': v.get('free'),
+                  'health': view['hp'], 'arrow': view['arrow'], 'doing': view['activity'], 'goal': v.get('goal'), 'wall': v.get('wall'), 'free': v.get('free'),
                   'rivals': v.get('rivals', []), 'news': v.get('news', []), 'map_from_above': v.get('map', []), 'side_view': v.get('side', [])}
 
 
@@ -114,8 +134,12 @@ def words(view, wrong=None):
     side = lambda n: f"{abs(n)} to your {'left' if n < 0 else 'right'}" if abs(n) >= .5 else 'straight in line'
     way = lambda n: f"{abs(n)} {'behind' if n < 0 else 'ahead'}"
     head.append(f"The rival's goal is {way(g['ahead'])} and {side(g['right'])}.")
+    if c['wall']:
+        w = c['wall']
+        ends = ' or '.join(f'{w[k]} to your {k}' for k in ('left', 'right') if w[k])
+        head.append(f"A wall you cannot break is {w['ahead']} blocks ahead. To pass it, first walk sideways: {ends}. Then ahead, then back in line with the goal.")
     head += [f'{k.capitalize()}: {t}.' for k, t in ((k, c['free'][k]) for k in ('ahead', 'left', 'right', 'back'))]
-    head += [f"Rival {r['name']}: {way(r['ahead'])}, {side(r['right'])}, {r['up']} up, distance {r['distance']}." for r in c['rivals']] or ['No rival in sight.']
+    head += [f"Rival {r['name']}: {way(r['ahead'])}, {side(r['right'])}, {r['up']} up, distance {r['distance']}, health {r.get('health') or '?'}." for r in c['rivals']] or ['No rival in sight.']
     if c['news']:
         head.append('Recent: ' + '; '.join(c['news']) + '.')
     return '\n'.join(head + ['', 'MAP', *c['map_from_above'], '      ' + ' '.join('6543210123456'), '', 'SIDE VIEW', *c['side_view']])

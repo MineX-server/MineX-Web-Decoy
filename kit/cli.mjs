@@ -35,18 +35,29 @@ async function used(site, paths) {
   return real
 }
 
+/** Cloudflare refuses some paths, /.env among them, before the request reaches the site. */
+const refused = (response, body) => response.status === 403 && response.headers.get('server') === 'cloudflare' && /cf-error-details|cf-wrapper/.test(body)
+async function blocked(site, paths) {
+  const found = await Promise.all(paths.map(async (path) => {
+    const r = await get(site, path)
+    return refused(r, await r.text()) ? path : null
+  }))
+  return found.filter(Boolean)
+}
+
 async function init() {
   if (!words[0]) stop('Say where the site project is: node kit/cli.mjs init /path/to/site --site http://localhost:3000')
   const project = resolve(words[0]), folder = join(project, 'breach')
   if (!existsSync(project)) stop(`${project} does not exist`)
   if (existsSync(folder)) stop(`${folder} already exists. Nothing was changed.`)
-  const busy = new Set()
+  const busy = new Set(), edge = new Set()
   let config
   for (let round = 0; ; round++) {
-    if (round === 8) stop('Every bait path is already a real page of this site. Nothing was changed.')
+    if (round === 12) stop('Every bait path is taken or blocked on this site. Nothing was changed.')
     config = invent((path) => busy.has(path) || existsSync(join(project, path)) || existsSync(join(project, 'public', path)))
-    if (!flags.site) break
-    const real = await used(flags.site, [config.console, ...config.bait]).catch((e) => stop(`Could not reach ${flags.site}: ${e.cause?.code || e.message}. Nothing was changed.`))
+    const paths = [config.console, ...config.bait], lost = (site) => (e) => stop(`Could not reach ${site}: ${e.cause?.code || e.message}. Nothing was changed.`)
+    const real = flags.site ? await used(flags.site, paths).catch(lost(flags.site)) : new Set()
+    for (const path of flags.public ? await blocked(flags.public, paths).catch(lost(flags.public)) : []) edge.add(path) && real.add(path)
     if (!real.size) break
     real.forEach((p) => busy.add(p))
   }
@@ -61,7 +72,8 @@ async function init() {
   say(`Installed in ${folder}. No page of your site was changed and nothing answers yet.`)
   say(flags.site ? 'The paths below are free on your site.' : 'The site was not checked. Run doctor after you connect it.')
   say(`  false console  ${config.console}\n  bait           ${config.bait.join('  ')}`)
-  say(`Next: node ${join(folder, 'cli.mjs')} recipe <express|node|next|fetch|nginx|caddy|apache|docker>`)
+  if (edge.size) say(`Cloudflare blocks these before they reach you, so they were not used: ${[...edge].join('  ')}`)
+  say(`Next: node ${join(folder, 'cli.mjs')} recipe <express|node|next|fetch|nginx|caddy|apache|docker|pages>`)
 }
 
 const port = () => Number(flags.port || process.env.BREACH_PORT || 8797)
@@ -117,6 +129,22 @@ ${c.bait.map((b) => `location = ${b} { proxy_pass ${url}; proxy_set_header X-Rea
 location ^~ ${c.console} { proxy_pass ${url}; proxy_set_header X-Real-IP $remote_addr; }
 location ^~ /breach/ { return 404; }
 # 4. nginx -t, then reload nginx.`,
+    pages: `// A static site on Cloudflare Pages. Run the decoy on any small server you own (node breach/cli.mjs serve) behind https,
+// and let the site pass the decoy paths on. If the site stops reaching it, visitors see your normal 404.
+// functions/_middleware.js
+const door = '${c.console}', paths = ${JSON.stringify(all)}, decoy = 'https://YOUR-SERVER'
+export async function onRequest({ request, next }) {
+  const { pathname } = new URL(request.url)
+  if (!paths.includes(pathname) && !pathname.startsWith(door + '/')) return next()
+  try {
+    const answer = await fetch(new Request(decoy + pathname, request.clone()))
+    return answer.status < 500 ? answer : next()
+  } catch {
+    return next()
+  }
+}
+// _routes.json. Keep the lines you already have, so only these paths run the function:
+${JSON.stringify({ version: 1, include: [...all, c.console + '/*'], exclude: [] })}`,
     caddy: `${sidecar}#    Inside your site block:
 @kit path /breach /breach/*
 respond @kit 404
@@ -196,6 +224,7 @@ async function doctor() {
   for (const path of c.bait) await step(`bait ${path}`, async () => {
     const r = await get(site, path, { headers }), text = await r.text()
     if (r.status >= 502 && r.status <= 504) return down
+    if (refused(r, text)) return 'Cloudflare blocks this path before it reaches your site. Put another path in breach/config.json, or allow this one in Cloudflare'
     if (r.status !== 200 || !text.includes(c.console)) return `it answered ${r.status} without the bait. Another rule or file wins for this path`
   })
   await step(`false console ${c.console}`, async () => {
@@ -263,8 +292,9 @@ const jobs = {
   }
 }
 if (!jobs[command]) stop(`node cli.mjs <command>
-  init <project> [--site URL] [--proxy] [--webhook URL]   copy the decoy into a project, with its own names and paths
-  recipe <express|node|next|fetch|nginx|caddy|apache|docker>   the exact lines to connect it
+  init <project> [--site URL] [--public URL] [--proxy] [--webhook URL]   copy the decoy into a project, with its own names
+                                                          and paths. --public is the live address, to skip what Cloudflare blocks
+  recipe <express|node|next|fetch|nginx|caddy|apache|docker|pages>   the exact lines to connect it
   serve [--port 8797] [--host 127.0.0.1]                  run it as its own process
   doctor --site URL                                       check a running installation
   status | off | on                                       see visitors, stop it, start it again

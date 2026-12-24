@@ -1,4 +1,5 @@
 // Small client-side model for the MineX arena. The server validates each action.
+use horizon_protocol::entity_data::Value as Data;
 use horizon_protocol::{
     crypto::offline_uuid,
     packets::{
@@ -255,6 +256,36 @@ pub struct Player {
     walking: bool,
     stuck: u8,
     news: std::collections::VecDeque<(u64, String)>,
+    /// A rival for a player that needs seconds for each decision. See `Pace`.
+    pub fair: bool,
+    near: Option<u64>,
+    rest: u64,
+    /// Health of the rivals in sight, as the server shows it to every player.
+    vitals: HashMap<i32, f32>,
+    fallen: std::collections::HashSet<i32>,
+}
+/// Timing of the fair rival, in ticks. It gets quicker with every goal it concedes.
+struct Pace {
+    /// How long somebody has to be within reach before the first strike.
+    windup: u64,
+    strike: u64,
+    shoot: u64,
+    /// Between a strike and an arrow, so the two never arrive together.
+    switch: u64,
+    /// How long it stays at its start after it was killed or fell.
+    rest: u64,
+}
+impl Pace {
+    fn after(conceded: i32) -> Self {
+        let n = conceded.clamp(0, 4) as u64;
+        Self {
+            windup: 24 - 3 * n,
+            strike: 64 - 8 * n,
+            shoot: 180 - 15 * n,
+            switch: 40 - 5 * n,
+            rest: 160 - 20 * n,
+        }
+    }
 }
 impl Player {
     fn end(&self) -> f64 {
@@ -336,7 +367,15 @@ impl Player {
             walking: false,
             stuck: 0,
             news: Default::default(),
+            fair: false,
+            near: None,
+            rest: 0,
+            vitals: HashMap::new(),
+            fallen: Default::default(),
         }
+    }
+    fn pace(&self) -> Option<Pace> {
+        self.fair.then(|| Pace::after(self.goals[usize::from(self.end() > 0.)]))
     }
     fn variation(&self, slot: u64) -> u64 {
         // Vary practice bot timing independently of the rules enforced by the server.
@@ -409,8 +448,11 @@ impl Player {
                 .map(|v| (v * 10.).round() / 10.)
         };
         let y = (self.pos[1] + 0.01).floor() as i32;
-        let rivals: Vec<_> = self.visible(32.).map(|(_, n, p, far)| (n.clone(), p, far)).collect();
-        let at = |x: i32, z: i32| rivals.iter().any(|(_, p, _)| cell(*p)[0] == x && cell(*p)[2] == z);
+        let rivals: Vec<_> = self
+            .visible(32.)
+            .map(|(id, n, p, far)| (n.clone(), p, far, self.vitals.get(&id).map(|h| h.round())))
+            .collect();
+        let at = |x: i32, z: i32| rivals.iter().any(|(_, p, ..)| cell(*p)[0] == x && cell(*p)[2] == z);
         let map: Vec<String> = (-3..=14)
             .rev()
             .map(|a| {
@@ -438,7 +480,7 @@ impl Player {
                         let (x, z) = self.column_at(a, 0);
                         let rival = rivals
                             .iter()
-                            .any(|(_, p, _)| cell(*p)[0] == x && (cell(*p)[2] - z).abs() < 2 && (0..2).contains(&(y + h - cell(*p)[1])));
+                            .any(|(_, p, ..)| cell(*p)[0] == x && (cell(*p)[2] - z).abs() < 2 && (0..2).contains(&(y + h - cell(*p)[1])));
                         if a == 0 && (0..2).contains(&h) {
                             "@"
                         } else if rival {
@@ -474,11 +516,26 @@ impl Player {
             }
             "20 free".to_string()
         };
+        // The wall straight ahead, and how far to step aside to walk past either end of it.
+        let wall = (1..=12)
+            .find(|&n| {
+                let (x, z) = self.column_at(n, 0);
+                self.glyph(x, z, y) == '#'
+            })
+            .map(|n| {
+                let open = |side: i32| {
+                    (1..=9).find(|&r| {
+                        let (x, z) = self.column_at(n, r * side);
+                        self.glyph(x, z, y) != '#'
+                    })
+                };
+                json!({"ahead":n - 1,"left":open(-1),"right":open(1)})
+            });
         let goal = rel([self.end(), self.pos[1], 0.5]);
         json!({"map":map,"side":side,
             "free":{"ahead":look(1,0),"back":look(-1,0),"left":look(0,-1),"right":look(0,1)},
-            "goal":{"ahead":goal[0],"right":goal[1]},
-            "rivals":rivals.iter().map(|(n,p,far)|{let r=rel(*p);json!({"name":n,"ahead":r[0],"right":r[1],"up":r[2],"distance":(far*10.).round()/10.})}).collect::<Vec<_>>(),
+            "goal":{"ahead":goal[0],"right":goal[1]},"wall":wall,
+            "rivals":rivals.iter().map(|(n,p,far,health)|{let r=rel(*p);json!({"name":n,"health":health,"ahead":r[0],"right":r[1],"up":r[2],"distance":(far*10.).round()/10.})}).collect::<Vec<_>>(),
             "news":self.news.iter().filter(|(t,_)|self.tick-t<600).map(|(t,s)|format!("{}s ago: {s}",(self.tick-t)/20)).collect::<Vec<_>>()})
     }
     pub fn receive(&mut self, packet: C) {
@@ -592,6 +649,7 @@ impl Player {
                     }
                     if self.pos[1] < 67. && self.armed {
                         self.voids += 1;
+                        self.rest = self.tick + self.pace().map_or(0, |p| p.rest);
                     }
                 }
                 self.reset();
@@ -633,6 +691,7 @@ impl Player {
                 }
                 if a.health <= 0. && self.last_health > 0. {
                     self.deaths += 1;
+                    self.rest = self.tick + self.pace().map_or(0, |p| p.rest);
                     self.reset();
                     self.outgoing
                         .push(S::ClientCommand(p::ClientCommand { action: 0 }));
@@ -650,9 +709,25 @@ impl Player {
                     self.enemies.insert(a.id, (n.clone(), a.position));
                 }
             }
+            C::SetEntityData(a) if self.enemies.contains_key(&a.id) => {
+                let health = a.values.iter().find_map(|v| match v {
+                    (9, _, Data::Float(h)) => Some(*h),
+                    _ => None,
+                });
+                if let Some(now) = health {
+                    let before = self.vitals.insert(a.id, now).unwrap_or(20.);
+                    if now <= 0. && before > 0. {
+                        self.note("the rival is down and starts again at its own end".into());
+                    } else if now + 0.4 < before {
+                        self.note(format!("the rival was hit, its health is {}", now.round()));
+                    }
+                }
+            }
             C::RemoveEntities(a) => {
                 for id in a.ids {
                     self.enemies.remove(&id);
+                    self.vitals.remove(&id);
+                    self.fallen.remove(&id);
                 }
             }
             C::TeleportEntity(a) => {
@@ -1055,8 +1130,24 @@ impl Player {
         self.look_dirty = true;
         self.aim = 4;
     }
+    /// Tell the player when a rival drops off the bridge.
+    fn watch_falls(&mut self) {
+        let low: Vec<_> = self
+            .enemies
+            .iter()
+            .filter(|(_, (n, p))| self.rivals.contains(n) && p[1] < 74. && p[0].abs() < 36.)
+            .map(|(id, _)| *id)
+            .collect();
+        for &id in &low {
+            if self.fallen.insert(id) {
+                self.note("the rival fell off and starts again at its own end".into());
+            }
+        }
+        self.fallen.retain(|id| low.contains(id));
+    }
     pub fn update(&mut self) {
         self.tick += 1;
+        self.watch_falls();
         self.budget = (self.budget + 0.05).min(3.);
         self.cooldown = self.cooldown.saturating_sub(1);
         if !self.ready {
@@ -1145,6 +1236,9 @@ impl Player {
         self.destination = self.route.pop_front();
     }
     fn play(&mut self) {
+        if self.tick < self.rest {
+            return;
+        }
         let id = format!("auto-{}", self.tick);
         let dir = self.end().signum();
         let x = dir * (self.pos[0] - 0.5);
@@ -1162,7 +1256,19 @@ impl Player {
             _ => 20,
         } + 4 * (self.variation(2) % 3);
         let offset = 4 * (self.variation(3) % 13);
-        let react = (self.tick + offset) % turn < 4;
+        let mut react = (self.tick + offset) % turn < 4;
+        let mut loaded = self.tick > self.last_action + 102 + self.variation(6) % 30;
+        if let Some(pace) = self.pace() {
+            self.near = match target {
+                Some((_, d)) if d < 2.82 => self.near.or(Some(self.tick)),
+                _ => None,
+            };
+            react = self.near.is_some_and(|t| self.tick >= t + pace.windup)
+                && self.tick > self.last_attack + pace.strike
+                && self.tick > self.last_action + pace.switch;
+            loaded = self.tick > self.last_action + pace.shoot + self.variation(6) % 30
+                && self.tick > self.last_attack + pace.switch;
+        }
         if let Some((p, d)) = target {
             let ahead = (p[0] - self.pos[0]) * dir;
             // Run past a defender once clear.
@@ -1180,7 +1286,7 @@ impl Player {
                 && self.ammo
                 && d > 6.3
                 && d < 17.5
-                && self.tick > self.last_action + 102 + self.variation(6) % 30
+                && loaded
                 && self.cooldown == 0
                 && self.intent(&id, Kind::Shoot, None, None).is_ok()
             {
@@ -1377,5 +1483,22 @@ impl Player {
                 flags: u8::from(grounded),
             }));
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fair_rival_gets_quicker_but_never_instant() {
+        let mut rival = Player::new("MxRed2".into(), false, true, 7);
+        assert!(rival.pace().is_none());
+        rival.fair = true;
+        rival.goals = [0, 4];
+        assert_eq!(rival.pace().unwrap().strike, 64, "its own goals do not count");
+        for n in 0..4 {
+            let (a, b) = (Pace::after(n), Pace::after(n + 1));
+            assert!(b.windup < a.windup && b.strike < a.strike && b.shoot < a.shoot && b.rest < a.rest);
+        }
+        assert!(Pace::after(9).strike >= 32 && Pace::after(9).rest >= 80);
     }
 }

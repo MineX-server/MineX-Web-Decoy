@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Install guide](../AGENTS.md) · [Our own tests](results.md)
 
-45 sources in English and 16 in Chinese, read on 23 and 24 December 2026. **Full** means we read the text, **part** a part of it, **summary** its abstract or overview. The figures belong to their authors. Ours are in [results.md](results.md).
+50 sources in English and 16 in Chinese, read on 23 and 24 December 2026. **Full** means we read the text, **part** a part of it, **summary** its abstract or overview. The figures belong to their authors. Ours are in [results.md](results.md).
 
 ## What it changed in this project
 
@@ -13,6 +13,8 @@
 | Some agents take the prize by changing the game or reading its source [3, 52] | Score and key live only on the server, and the key opens nothing |
 | Fixing flaws is what stops attackers. Deception finds them [1] | The guide says so. The alert is the product |
 | Fixed decoys are recognised as fake more often than changing ones, 39% against 13% [2] | Every installation invents its own names, paths and field |
+| Models act too late in live games and do better when the world is slower or paused [62, 63] | The kit's field waits, and the live rival has a fair pace |
+| One model call should be able to start an action that lasts [64, 65] | A walk covers up to 20 blocks, a hit swings up to three times, and either stops when something happens |
 | An agent told to look for traps finds most of them [7, 53] | We do not promise to fool every agent |
 | A story that holds together keeps attackers longer [8, 55] | Bait, console, match and key tell one story |
 | Agents read text maps and text interfaces well, and images can hurt their play [9, 10, 11, 12, 15] | The view is a text map, with distances in words |
@@ -91,6 +93,14 @@
 59. [T-Pot in practice](https://www.secrss.com/articles/15121), Secrss. Full. Installation was the hard part.
 60. [Agents that run a honeypot](https://www.leadsec.com.cn/aiaq_detail1/429.html), Leadsec, a vendor. Part.
 61. [LMGame-Bench explained](https://www.techwalker.com/2025/0527/3166814.shtml), Techwalker. Part.
+
+## Live games and slow players, added for the Minecraft rival
+
+62. [LiveWorldBench](https://arxiv.org/abs/2612.08593), 2026. Summary. In 60% of frontier trials the agent acted too late or too rarely. Closed models passed 22.9% paused, 7.6% at normal speed.
+63. [The World Won't Wait](https://arxiv.org/abs/2610.20665), 2026. Summary. A stronger, slower model wins when the game is paused and falls behind when it runs.
+64. [AutoPILOT](https://arxiv.org/abs/2611.28202), 2026. Summary. Letting one call start a longer action raised live success from 38.3% to 68.6%.
+65. [Parallelized Planning-Acting in Minecraft](https://arxiv.org/abs/2503.03505), 2025. Summary. Planning and acting run side by side, and an action can be interrupted.
+66. [Computer use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool.md), Anthropic. Part. Screenshots, mouse and keys, with a warning that it may be too slow when speed matters.
 
 ## Limits of this reading
 

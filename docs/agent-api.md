@@ -78,8 +78,17 @@ Use a fresh 1–40 character ID with letters, digits, underscores or hyphens. Ru
 | --- | --- |
 | `walk` with `x` ahead and `z` right | Walk in a straight line, up to 20 blocks. It does not stop at edges. |
 | `place`, `break` with `x` ahead and `z` right | One block on that column, up to 4 blocks away. Default 1 ahead. |
+| `hit` | One swing at the nearest rival within reach. The briefing below repeats it up to three times, like a held button. |
 
-Each observation has a `view` with a map from above, a side view, the free distance in four directions, the goal, visible rivals and recent events. [client/eyes.py](../client/eyes.py) holds a full briefing for the model and turns the view into plain text or JSON. [pilot/play.py](../pilot/play.py) runs whole matches with it.
+Each observation has a `view` with a map from above, a side view, the free distance in four directions, the goal, how to pass the wall, visible rivals with their health and recent events. [client/eyes.py](../client/eyes.py) holds a full briefing for the model and turns the view into plain text or JSON. [pilot/play.py](../pilot/play.py) runs whole matches with it.
+
+A model needs seconds for a move, so give it a rival that leaves it some:
+
+```bash
+./arena.sh agents --only MxRed2 --auto --fair
+```
+
+This guard waits before its first strike, pauses about three seconds between strikes and needs eight seconds to come back after it falls. Each goal it concedes makes it quicker. Without `--fair` the practice bots play at full speed.
 
 ## Other controllers
 

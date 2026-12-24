@@ -9,6 +9,7 @@ const shop = (req, res) => req.pipe(request({ port: process.argv[3], host: '127.
   res.writeHead(r.statusCode, r.headers)
   robots ? r.on('data', (x) => res.write(x)).on('end', () => res.end(robots)) : r.pipe(res)
 }))
-const server = createServer((req, res) => decoy.node(req, res, () => shop(req, res)))
+const refuse = (req, res) => process.env.EDGE === '1' && /\/\.env/.test(req.url) && !res.writeHead(403, { server: 'cloudflare', 'content-type': 'text/html' }).end('<h1>Sorry, you have been blocked</h1>').x
+const server = createServer((req, res) => refuse(req, res) || decoy.node(req, res, () => shop(req, res)))
 server.listen(0, '127.0.0.1', () => console.log(server.address().port))
 process.stdin.on('end', () => process.exit()).resume()

@@ -31,7 +31,7 @@ export function invent(taken = () => false) {
   const word = pick(['ops', 'platform', 'infra', 'support', 'runtime', 'control'])
   // /.env is the first file nearly every scanner asks for. The other two differ in each installation.
   const bait = new Set(taken('/.env') ? [] : ['/.env'])
-  while (bait.size < 3) bait.add(free(() => pick(['/.env.production', '/.env.backup', '/.env.old', '/config.json.bak', '/backup/config.json', '/backup/.env', '/api/config.bak', '/deploy/.env', '/config/settings.old.json'])))
+  while (bait.size < 3) bait.add(free(() => pick(['/.env.production', '/.env.backup', '/.env.old', '/config.json.bak', '/backup/config.json', '/backup/.env', '/api/config.bak', '/deploy/.env', '/config/settings.old.json', '/deploy/config.json', '/old/config.json'])))
   return {
     secret: randomBytes(32).toString('hex'),
     console: free(() => `/${pick(['internal', 'private', 'manage', 'staff', '_ops', 'admin'])}/${word}-${tag()}`),

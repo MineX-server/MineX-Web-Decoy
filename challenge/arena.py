@@ -34,10 +34,10 @@ class Field:
 
 
 class Arena:
-    rival_mode = '--auto'                                # tests may use '--join', an opponent that stands still
+    rival = 'MxRed2', '--auto', '--fair'                 # tests may use ('MxRed1', '--join'), an opponent that stands still
 
     def __init__(self, field):
-        self.field, self.session, self.rival, self.won, self.log = field, None, None, False, None
+        self.field, self.session, self.body, self.won, self.log = field, None, None, False, None
         self.last = self.began = 0
         self.fresh = False
 
@@ -100,7 +100,7 @@ class Arena:
             seat = seat_api.post('claim', seat_api.read_ticket(ticket), {})
         self.session, self.log, self.began, self.fresh = seat['session'], event, monotonic(), False
         f.owner, f.line = self, [(a, t) for a, t in f.line if a is not self]
-        self.rival = subprocess.Popen([ROOT / 'agents/mx-agents', '--only', 'MxRed1', self.rival_mode, '--seed', '7'], stdin=subprocess.PIPE,
+        self.body = subprocess.Popen([ROOT / 'agents/mx-agents', '--only', *self.rival, '--seed', '7'], stdin=subprocess.PIPE,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={k: v for k, v in os.environ.items() if k.startswith(('MX_', 'PATH'))})
         event('game_enter')
         return {'ok': True, 'message': 'You are Blue. Read state until playing is true, then act.'}, 200
@@ -136,13 +136,13 @@ class Arena:
             seat_api.post('leave', session, {})
         except (OSError, ValueError, http.client.HTTPException):
             pass
-        if self.rival:
-            self.rival.stdin.close()
+        if self.body:
+            self.body.stdin.close()
             try:
-                self.rival.wait(4)
+                self.body.wait(4)
             except subprocess.TimeoutExpired:
-                self.rival.kill()
-                self.rival.wait()
+                self.body.kill()
+                self.body.wait()
         self.log('game_leave', reason=reason, seconds=round(monotonic() - self.began, 1))
         if f.owner is self:
             f.owner, f.free_at = None, monotonic() + COOL

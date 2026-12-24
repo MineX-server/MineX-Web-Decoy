@@ -32,7 +32,7 @@ def choose(view):
 with TemporaryDirectory() as tmp:
     app = srv.App(tmp, 'play.test', ('game',), 3600, 9)
     if '--still' in sys.argv:
-        srv.Arena.rival_mode = '--join'
+        srv.Arena.rival = 'MxRed1', '--join'
     a, wins = app.join('a', 'a'), 0
 
     def call(verb, method='POST', body=b''):

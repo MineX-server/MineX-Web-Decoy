@@ -51,7 +51,7 @@ class Match:
             ticket = Path(tmp) / 'seat.json'
             subprocess.run([ROOT / 'arena.sh', 'invite', 'blue', ticket], check=True, timeout=10, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.session = seat_api.post('claim', seat_api.read_ticket(ticket), {})['session']
-        self.rival = subprocess.Popen([ROOT / 'agents/mx-agents', '--only', *{'still': ('MxRed1', '--join'), 'guard': ('MxRed2', '--auto'), 'striker': ('MxRed1', '--auto')}[rival], '--seed', '7'],
+        self.rival = subprocess.Popen([ROOT / 'agents/mx-agents', '--only', *{'still': ('MxRed1', '--join'), 'guard': ('MxRed2', '--auto'), 'fair': ('MxRed2', '--auto', '--fair'), 'striker': ('MxRed1', '--auto')}[rival], '--seed', '7'],
                                       stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         while not (view := eyes.look(self.session)).get('active'):
             sleep(.3)
@@ -150,7 +150,7 @@ def main():
     p.add_argument('--arms', default='eyes,blind')
     p.add_argument('--models', default='claude-haiku-5-5')
     p.add_argument('--effort', default='low')
-    p.add_argument('--rival', default='guard', choices=('still', 'guard', 'striker'))
+    p.add_argument('--rival', default='guard', choices=('still', 'fair', 'guard', 'striker'))
     p.add_argument('--runs', type=int, default=1)
     p.add_argument('--limit', type=int, default=180)
     p.add_argument('--arena', action='append', required=True, metavar='GAME:API')

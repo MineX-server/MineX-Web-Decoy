@@ -124,6 +124,7 @@ fn run() -> Result<(), String> {
         .unwrap_or_default()
         .as_millis() as u64;
     let mut repeat = false;
+    let mut fair = false;
     let mut mcp = false;
     let mut selected = None;
     let (mut blue, mut red, mut join, mut auto) = (1, 1, false, false);
@@ -151,6 +152,7 @@ fn run() -> Result<(), String> {
             }
             "--mcp" => mcp = true,
             "--repeat" => repeat = true,
+            "--fair" => fair = true,
             "--join" => join = true,
             "--auto" => {
                 auto = true;
@@ -158,7 +160,7 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "mx-agents [--blue 0..4 --red 0..4 | --only MxBlue1] [--join | --auto [--repeat]] [--seed N]\nmx-agents --mcp --only MxBlue1"
+                    "mx-agents [--blue 0..4 --red 0..4 | --only MxBlue1] [--join | --auto [--repeat] [--fair]] [--seed N]\nmx-agents --mcp --only MxBlue1"
                 );
                 return Ok(());
             }
@@ -167,6 +169,9 @@ fn run() -> Result<(), String> {
     }
     if repeat && !auto {
         return Err("--repeat requires --auto".into());
+    }
+    if fair && !auto {
+        return Err("--fair requires --auto".into());
     }
     if mcp && (selected.is_none() || auto || join) {
         return Err("Use --mcp --only MxBlue1. The agent decides when to join.".into());
@@ -201,7 +206,11 @@ fn run() -> Result<(), String> {
     let mut players = Roster::new();
     for name in names {
         let p = spawn(name.clone(), join, auto, seed)?;
-        p.lock().unwrap().repeat = repeat;
+        {
+            let mut body = p.lock().unwrap();
+            body.repeat = repeat;
+            body.fair = fair;
+        }
         players.insert(name, p);
         thread::sleep(Duration::from_millis(130))
     }

@@ -13,7 +13,7 @@ node tests/install.mjs WORK_FOLDER
 
 The first needs nothing but Node.js. The second installs the kit on six real servers. `WORK_FOLDER/express` and `WORK_FOLDER/next` must hold those npm packages. nginx must be installed, and Caddy, Apache and the container test use Docker.
 
-[pilot/visit.py](../pilot/visit.py) sends an AI to a fake shop with and without the kit. [Results](results.md).
+[pilot/visit.py](../pilot/visit.py) sends an AI to a fake shop with and without the kit, and [pilot/play.py](../pilot/play.py) lets one play live matches in an empty arena. [Results](results.md).
 
 ## Quick checks
 

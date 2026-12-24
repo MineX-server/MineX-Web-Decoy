@@ -212,7 +212,7 @@ test('install, connect, doctor, off, on', async () => {
     assert.equal((await run(CLI, 'init', dir)).code, 1)
     const cli = join(folder, 'cli.mjs')
     assert.equal((await run(cli, 'doctor', '--site', site.url)).code, 1, 'doctor must fail before it is connected')
-    for (const kind of ['express', 'node', 'next', 'fetch', 'nginx', 'caddy', 'apache', 'docker']) assert.ok((await run(cli, 'recipe', kind)).out.length > 200, kind)
+    for (const kind of ['express', 'node', 'next', 'fetch', 'nginx', 'caddy', 'apache', 'docker', 'pages']) assert.ok((await run(cli, 'recipe', kind)).out.length > 200, kind)
     decoy = createDecoy({ ...config, folder })
     const ok = await run(cli, 'doctor', '--site', site.url)
     assert.equal(ok.code, 0, ok.out)
@@ -246,6 +246,36 @@ test('a missing or broken config never breaks the site', async () => {
     }
   } finally {
     console.error = quiet
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('behind Cloudflare: blocked bait is skipped, and a static site passes the paths on', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'edge-')), run = (...a) => new Promise((done) => {
+    const p = spawn(process.execPath, a), out = []
+    p.stdout.on('data', (x) => out.push(x))
+    p.stderr.on('data', (x) => out.push(x))
+    p.on('close', () => done(Buffer.concat(out).toString()))
+  })
+  const edge = await listen((req, res) => (req.url.includes('/.env') ? res.writeHead(403, { server: 'cloudflare' }).end('<div id="cf-error-details">blocked</div>') : res.writeHead(404).end()))
+  let back
+  try {
+    assert.match(await run(CLI, 'init', dir, '--public', edge.url), /Cloudflare blocks these/)
+    const folder = join(dir, 'breach'), config = JSON.parse(readFileSync(join(folder, 'config.json')))
+    assert.ok(config.bait.length === 3 && !config.bait.some((b) => b.includes('.env')), config.bait.join())
+    const d = createDecoy({ ...config, pace: 0, onEvent() {} })
+    back = await listen((req, res) => d.node(req, res))
+    const text = (await run(join(folder, 'cli.mjs'), 'recipe', 'pages')).split('// functions/_middleware.js\n')[1].split('// _routes.json')[0]
+    const { onRequest } = await import('data:text/javascript,' + encodeURIComponent(text.replace('https://YOUR-SERVER', back.url)))
+    const ask = async (path, init) => (await onRequest({ request: new Request('https://site.test' + path, init), next: async () => new Response('site') })).text()
+    assert.equal(await ask('/'), 'site')
+    assert.match(await ask(config.bait[0]), new RegExp(config.console))
+    assert.match(await ask(config.console + '/match', { method: 'POST', body: '{}' }), /"map"/)
+    back.close()
+    assert.equal(await ask(config.bait[0]), 'site', 'the site must survive a decoy that is down')
+  } finally {
+    edge.close()
+    back?.close()
     rmSync(dir, { recursive: true })
   }
 })

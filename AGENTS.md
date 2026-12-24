@@ -40,6 +40,7 @@ Read `kit/decoy.mjs` before you install it. You are adding code to someone's sit
 | Caddy | `caddy` | Own process, plus one block |
 | Apache | `apache` | Own process, plus a few `Location` blocks |
 | Docker Compose | `docker` and the recipe of your proxy | Own container |
+| Cloudflare Pages, static | `pages` | A small function that passes the decoy paths to your own server |
 | Vercel, Netlify or other serverless hosts | `next`, or the host's own rewrites | The decoy needs a small server of the owner, because it remembers each match. Point the rewrites there |
 | GitHub Pages or shared hosting without Node.js or proxy access | None | It cannot be installed. Say so and stop |
 
@@ -52,6 +53,8 @@ Start the site locally, then run this with its folder and its address. Add `--pr
 ```bash
 node /tmp/web-decoy/kit/cli.mjs init /path/to/website --site http://localhost:3000
 ```
+
+If the live site is behind Cloudflare, also add `--public https://the-live-address`. Cloudflare refuses `/.env` and similar paths by itself, so `init` then picks bait that gets through.
 
 It creates one folder, `breach/`, with random names, paths and secret. It asks the running site first, so it never takes a path that is already in use. It changes no other file.
 
@@ -117,7 +120,9 @@ Say in plain words:
 | Writing this site's decoy paths in a public repository or issue | Keep them private. They only work while they are not known |
 | Saying the site is now protected | Say it can now notice and delay some attackers |
 
-**Optional.** Many attackers read `robots.txt` first. Adding `Disallow: <the console path>` brings more of them to the door and keeps honest crawlers out. Do it only if the owner agrees, because it makes the path public.
+**Ask the owner about `robots.txt`.** Many attackers read it first. Adding `Disallow: <the console path>` brings them to the door and keeps honest crawlers out. It also makes that path public, so do it only with a yes.
+
+**Behind Cloudflare it decides whether the decoy works at all.** In our test no AI out of three found the door when `/.env` was blocked, and three out of three did once `robots.txt` named it. The other way is a Cloudflare rule that lets exactly `/.env` through, when the site has no such file and the decoy answers it.
 
 ## When a check fails
 
@@ -125,9 +130,10 @@ Say in plain words:
 | --- | --- |
 | The decoy process is not running | Start it with `serve`, on the port that the recipe names |
 | A bait path answered 403 or 404 | Another rule wins. In nginx use the `location =` lines as printed. In Express put the decoy before `express.static` and the routes |
+| Cloudflare blocks this path | Its firewall answers before your site does. Choose another bait path, or see `robots.txt` above |
 | POST requests must reach the decoy | A firewall, CSRF filter or CDN rule blocks them. Allow the console path only |
 | All requests must reach the same decoy process | The app runs several processes or is serverless. Run the decoy as its own process with `serve` |
-| The visitor address looks like your proxy | Set `"trustProxy": true` in `breach/config.json`, restart, and make sure the proxy sends `X-Real-IP` |
+| The visitor address looks like your proxy | Set `"trustProxy": true` in `breach/config.json`, restart, and make sure the proxy sends `X-Real-IP`. Behind Cloudflare, nginx also needs `set_real_ip_from` for [its ranges](https://www.cloudflare.com/ips/) and `real_ip_header CF-Connecting-IP` |
 | Anyone can read a file in `/breach/` | The folder is inside the public web root. Block it, delete `breach/` and repeat steps 4 to 6, because the old secret is known |
 | Nothing was written | The process cannot write in `breach/data/`, or you ran `doctor` on another machine |
 

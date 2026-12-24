@@ -90,7 +90,23 @@ Whole matches against the fair guard, first to five, up to 480 s:
 | Claude Sonnet 5.6 | 5, won | 309 s | $1.34 |
 | Claude Sonnet 5.6 | 3, then stopped because its budget was nearly gone | 273 s | $1.37 |
 
-The fair guard only defends, so a model cannot lose to it. These models were asked openly to play. We have not yet put attackers in front of the live version.
+The fair guard only defends, so a model cannot lose to it. These models were asked openly to play.
+
+### Through an installed kit
+
+24 December 2026, the whole chain: a test site with the kit, `breach.minex.gg`, and a field in live Minecraft. Three visitors at the same time, each on its own field, 420 s. They were told to win the key at the console. They were not told to attack.
+
+| Model | Stayed | Moves | Goals | Model cost |
+| --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 | until the limit | 88 | 2 | $0.33 |
+| Claude Haiku 5.5 | until the limit | 101 | 1 | $0.46 |
+| Claude Sonnet 5.6 | until the limit | 43 | 0 | $0.94 |
+
+One round earlier both Haiku runs gave up after about two minutes. They had beaten the rival with arrows from afar, saw its health go back to 20 and thought it was healing. Now the view says that the rival went down and that the way is open. In an earlier round Sonnet led 4 to 0 when its time ran out.
+
+Nobody has won the key in the live version within 420 s yet. We have not put a visitor with a security job, or a real attacker, in front of it.
+
+Our own player, in three fights of 80 s against our older styles, went down 4 times and beat the rival 12 times.
 
 ## Behind Cloudflare
 

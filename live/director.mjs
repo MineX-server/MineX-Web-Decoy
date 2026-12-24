@@ -277,6 +277,9 @@ async function api(req, url, body, ip) {
   if (url === '/v1/rules' && req.method === 'GET') return [200, { rules: RULES, moves: MOVES }]
   if (url === '/v1/matches' && req.method === 'POST') {
     const now = () => [...sessions.values()].filter((s) => !s.over)
+    // A visitor who starts again, or whose site restarted, gives the old seat back.
+    const site = text(body.site, 40), visitor = text(body.visitor, 24)
+    if (site && visitor) for (const s of now()) if (s.ip === ip && s.site === site && s.visitor === visitor) s.end('replaced')
     // One site never holds every field, and invited AIs always leave one for visitors of protected sites.
     const full = () => now().filter((s) => s.ip === ip).length >= PER_SITE || (body.guest === true && now().filter((s) => s.guest).length >= arenas.length - 1)
     if (full()) return [429, { problem: 'all seats for you are in use, try again later' }]
@@ -298,7 +301,7 @@ async function api(req, url, body, ip) {
       await arena.run('function mx:live/newcomer').catch(() => {})
       if (arena.session) return [503, { problem: 'all arenas are busy', retry_in_seconds: 5 }]
     }
-    const s = new Session(arena, { ip, site: text(body.site, 40), visitor: text(body.visitor, 24), agent: text(body.agent, 160), guest: body.guest === true })
+    const s = new Session(arena, { ip, site, visitor, agent: text(body.agent, 160), guest: body.guest === true })
     say(`match ${s.id.slice(0, 8)} in arena ${arena.n}: started, ${s.guest ? 'guest' : 'visitor'}, ${s.family}`)
     // The seat can still be warm from the last player, who needs a moment to leave. Whoever stays too long is put out:
     // one forgotten client would keep this field shut for every visitor after it.

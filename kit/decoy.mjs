@@ -330,6 +330,9 @@ export function createDecoy(options = load()) {
     return json(201, { rules: RULES, calls: { look: calls.look.replace('<match>', id), move: calls.move.replace('<match>', id) }, ...show(id, matches.get(id).game) })
   }
 
+  /** Before the process ends: give the live seats back, so the next visitor finds a free field. */
+  const close = () => Promise.all([...matches.values()].filter((m) => m.live && !m.final).map((m) => arena('DELETE', '/v1/matches/' + m.live, undefined, 3000).catch(() => {})))
+
   /** Does this path belong to the decoy? */
   const owns = (path) => config.bait.includes(path) || path === config.console || path.startsWith(config.console + '/')
 
@@ -427,7 +430,7 @@ export function createDecoy(options = load()) {
     return answer && new Response(request.method === 'HEAD' ? null : answer.body, answer)
   }
 
-  return { config, siteName, owns, handle, node, web, spot, testMark: () => testMark(Math.floor(Date.now() / MINUTE)), log }
+  return { config, siteName, owns, handle, node, web, spot, close, testMark: () => testMark(Math.floor(Date.now() / MINUTE)), log }
 }
 
 function bodyOf(req) {

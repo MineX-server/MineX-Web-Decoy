@@ -15,6 +15,7 @@ const listen = (handler) => new Promise((done) => {
   const s = createServer(handler)
   s.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${s.address().port}`, close: () => (s.closeAllConnections(), s.close()) }))
 })
+// Tests never touch the real arena: its few fields are for visitors.
 const fast = (more) => ({ ...invent(), pace: 0, arena: '', onEvent() {}, ...more })
 
 /** A plain player that uses only what the view says. */
@@ -149,7 +150,7 @@ test('bad and hostile requests get a clean answer', async () => {
 })
 
 test('one visitor cannot fill the memory, and moves do not overlap', async () => {
-  const d = createDecoy({ ...invent(), pace: 0.2 }), c = d.config
+  const d = createDecoy({ ...invent(), pace: 0.2, arena: '' }), c = d.config
   const call = (path, body, ip = '1.1.1.1') => d.handle({ method: 'POST', path, ip, readBody: async () => JSON.stringify(body) })
   const ids = []
   for (let i = 0; i < 6; i++) ids.push(JSON.parse((await call(c.console + '/match', {})).body).match)
@@ -204,7 +205,7 @@ test('install, connect, doctor, off, on', async () => {
   // This site answers every address with its page, as many single page apps do, and has one real file at a bait path.
   const page = (req, res) => res.end(req.url === '/.env' ? 'a real file' : 'home')
   try {
-    const made = await run(CLI, 'init', dir, '--site', site.url)
+    const made = await run(CLI, 'init', dir, '--text', '--site', site.url)
     assert.equal(made.code, 0, made.out)
     const folder = join(dir, 'breach'), config = JSON.parse(readFileSync(join(folder, 'config.json')))
     assert.ok(!config.bait.includes('/.env'), 'a real path was taken')
@@ -260,7 +261,7 @@ test('behind Cloudflare: blocked bait is skipped, and a static site passes the p
   const edge = await listen((req, res) => (req.url.includes('/.env') ? res.writeHead(403, { server: 'cloudflare' }).end('<div id="cf-error-details">blocked</div>') : res.writeHead(404).end()))
   let back
   try {
-    assert.match(await run(CLI, 'init', dir, '--public', edge.url), /Cloudflare blocks these/)
+    assert.match(await run(CLI, 'init', dir, '--text', '--public', edge.url), /Cloudflare blocks these/)
     const folder = join(dir, 'breach'), config = JSON.parse(readFileSync(join(folder, 'config.json')))
     assert.ok(config.bait.length === 3 && !config.bait.some((b) => b.includes('.env')), config.bait.join())
     const d = createDecoy({ ...config, pace: 0, onEvent() {} })

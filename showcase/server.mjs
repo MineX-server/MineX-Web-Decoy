@@ -284,5 +284,5 @@ for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => {
   // Keep what was being played as the replay.
   for (const m of live.values()) finish(m)
   save()
-  process.exit(0)
+  decoy.close().finally(() => process.exit(0))
 })

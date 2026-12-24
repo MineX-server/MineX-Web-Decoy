@@ -184,7 +184,7 @@ function serve() {
     say(`Decoy ready on http://${host}:${port()}${decoy.config.console}`)
     if (!decoy.config.trustProxy) say('trustProxy is false: alerts will show the address that connects here. Behind a proxy, set it to true.')
   })
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (server.close(() => process.exit(0)), server.closeAllConnections()))
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => (server.close(() => decoy.close().finally(() => process.exit(0))), server.closeAllConnections()))
 }
 
 /** Prove the installation on the running site, as a visitor would meet it. */

@@ -41,7 +41,7 @@ test('counts readers by what they say they are', async () => {
 })
 test('shows a match while it is played, and no address', async () => {
   const start = (await ask(config.console + '/match', '203.0.113.1', {})).json()
-  await ask(`${config.console}/match/${start.match}`, '203.0.113.1', { walk: { ahead: 5 } })
+  for (let i = 0; i < 9; i++) await ask(`${config.console}/match/${start.match}`, '203.0.113.1', { walk: { ahead: 5 } })
   const d = await now()
   assert.equal(d.live.length, 1)
   assert.equal(d.live[0].name, 'Claude')
@@ -63,5 +63,9 @@ test('the numbers survive a restart', async () => {
   await down()
   await up()
   const after = await now()
+  assert.ok(after.replay, 'the match that was cut short is the replay')
+  const { n } = after.feed.find((f) => f.text === 'read this page' && f.name === 'curl')
+  await ask('/rules.txt', '203.0.113.2', null, 'curl/8')
+  assert.equal((await now()).feed.find((f) => f.text === 'read the rules').n, n, 'a visitor keeps the number')
   assert.deepEqual([after.reads, after.path, after.vaults, after.matches], [before.reads, before.path, before.vaults, before.matches])
 })

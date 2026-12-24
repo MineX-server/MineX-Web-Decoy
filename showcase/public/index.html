@@ -203,7 +203,11 @@ async function replay(stamp) {
 }
 function stage(d) {
   const m = d.live.find((x) => x.n === chosen) || d.live[0]
-  if (!m) { $('pick').replaceChildren(); return replay(d.replay) }
+  if (!m) {
+    $('pick').replaceChildren()
+    if (!d.replay && d.path[0]) $('title').textContent = 'The field', $('state').textContent = 'No match right now.'
+    return replay(d.replay)
+  }
   playing = false; clearTimeout(timer)
   if (m.p !== undefined) show(m.p, m.hp, m.r, m.rhp)
   $('title').textContent = `Visitor ${m.n}, ${m.name}`

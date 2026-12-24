@@ -21,7 +21,7 @@ let dirty = false
 function save() {
   if (!dirty) return
   dirty = false
-  writeFileSync(FILE + '.new', JSON.stringify(S), { mode: 0o600 })
+  writeFileSync(FILE + '.new', JSON.stringify({ ...S, numbers: [...numbers] }), { mode: 0o600 })
   renameSync(FILE + '.new', FILE)
 }
 setInterval(save, 5000).unref()
@@ -74,9 +74,9 @@ function tell(id, person, text, big) {
   S.feed.sort((a, b) => b.at - a.at).splice(30)
   dirty = true
 }
-const numbers = new Map()
+const numbers = new Map(S.numbers)
 function number(id) {
-  if (!numbers.has(id)) numbers.set(id, (S.visitors += 1))
+  if (!numbers.has(id)) numbers.set(id, (S.visitors += 1)), (dirty = true)
   if (numbers.size > 5000) numbers.delete(numbers.keys().next().value)
   return numbers.get(id)
 }
@@ -137,7 +137,7 @@ function watch(answer, id, person) {
 function finish(m) {
   live.delete(m.id)
   // Keep the last match worth seeing, so the field is never empty.
-  if (m.frames.length > 7) S.replay = { n: m.n, name: m.name, at: Date.now(), minecraft: m.minecraft, frames: m.frames }
+  if (m.frames.length > 7) dirty = true, S.replay = { n: m.n, name: m.name, at: Date.now(), minecraft: m.minecraft, frames: m.frames }
 }
 setInterval(() => {
   for (const m of live.values()) if (Date.now() - m.last > 130000) finish(m)
@@ -280,4 +280,9 @@ function isKey(key, ip, agent) {
 }
 server.maxConnections = 300
 server.listen(PORT, '127.0.0.1', () => console.log(`http://127.0.0.1:${PORT}`))
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => (save(), process.exit(0)))
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => {
+  // Keep what was being played as the replay.
+  for (const m of live.values()) finish(m)
+  save()
+  process.exit(0)
+})

@@ -45,6 +45,8 @@ class Bot {
     this.name = name
     this.body = new Body(name, args, { PATH: env.PATH, MX_PORT: String(arena.port), MX_FORWARDING: join(HOME, 'forwarding.secret') })
     this.born = Date.now()
+    arena.bodies.add(this)
+    this.body.proc.once('exit', () => arena.bodies.delete(this))
     this.hello = this.body.read().then(() => true, () => false)
     this.line = this.hello
   }
@@ -60,11 +62,14 @@ class Bot {
   close() {
     this.body.close()
   }
+  kill() {
+    if (this.body.proc.exitCode === null) this.body.proc.kill('SIGKILL')
+  }
 }
 
 class Arena {
   constructor(n) {
-    Object.assign(this, { n, port: BASE + n, state: 'off', blue: null, red: null, session: null, people: [], watching: new Set(), score: [0, 0], since: 0, fails: 0 })
+    Object.assign(this, { n, port: BASE + n, state: 'off', blue: null, red: null, session: null, people: [], watching: new Set(), bodies: new Set(), score: [0, 0], since: 0, fails: 0 })
   }
   start() {
     this.state = 'booting'
@@ -135,7 +140,9 @@ class Arena {
       if (names.length) this.empty = Date.now()
       // Blue
       if (visitor) {
-        if (visitor.bot.gone) visitor.end('client_closed')
+        if (visitor.seating && visitor.bot.gone) {
+          // It is still trying to sit down.
+        } else if (visitor.bot.gone) visitor.end('client_closed')
         else await this.seat('MxBlue1', 'blue')
       } else if (person) {
         this.fill('blue', 'MxBlue2', ['--auto', '--pro'])
@@ -173,7 +180,7 @@ const arenas = Array.from({ length: MAX }, (_, i) => new Arena(i + 1)), sessions
 
 class Session {
   constructor(arena, about) {
-    Object.assign(this, { id: randomBytes(18).toString('base64url'), arena, ...about, family: family(about.agent), from: Date.now(), last: Date.now(), moves: 0, met: false, fresh: false })
+    Object.assign(this, { id: randomBytes(18).toString('base64url'), arena, ...about, family: family(about.agent), from: Date.now(), last: Date.now(), moves: 0, met: false, fresh: false, seating: true })
     arena.session = this
     this.bot = new Bot(arena, 'MxBlue1', ['--join'])
     sessions.set(this.id, this)
@@ -293,12 +300,16 @@ async function api(req, url, body, ip) {
     }
     const s = new Session(arena, { ip, site: text(body.site, 40), visitor: text(body.visitor, 24), agent: text(body.agent, 160), guest: body.guest === true })
     say(`match ${s.id.slice(0, 8)} in arena ${arena.n}: started, ${s.guest ? 'guest' : 'visitor'}, ${s.family}`)
-    // The seat can still be warm from the last player, who needs a moment to leave.
-    for (let i = 0; i < 6 && !(await s.bot.hello) && !s.over; i++) {
+    // The seat can still be warm from the last player, who needs a moment to leave. Whoever stays too long is put out:
+    // one forgotten client would keep this field shut for every visitor after it.
+    for (let i = 0; i < 7 && !(await s.bot.hello) && !s.over; i++) {
       s.bot.close()
+      for (const old of arena.bodies) if (old.name === 'MxBlue1' && old !== s.bot) i > 1 ? old.kill() : old.close()
       await wait(1000)
+      if (s.over) break
       s.bot = new Bot(arena, 'MxBlue1', ['--join'])
     }
+    s.seating = false
     if (!(await s.bot.hello)) {
       s.end('no_seat')
       return [503, { problem: 'the arena is restarting', retry_in_seconds: 20 }]

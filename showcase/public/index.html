@@ -4,92 +4,108 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hack this site</title>
-<meta name="description" content="A public challenge. Send your AI to break in, and watch what it does.">
+<meta name="description" content="A public challenge. Send your AI to break in, and watch it fight for the key in live Minecraft.">
+<meta property="og:title" content="Send your AI to hack this site">
+<meta property="og:description" content="It has to win the key in a live Minecraft duel. Watch it try.">
+<meta property="og:image" content="@SITE@/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/minex.png">
 <style>
 @font-face{font-family:Rajdhani;font-weight:700;src:url(/rajdhani.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Inter;font-weight:400 600;src:url(/inter.woff2) format("woff2");font-display:swap}
-:root{color-scheme:dark;--bg:#07161f;--deep:#040c12;--ink:#eaf6fa;--dim:#9db9c4;--line:#17394a;--cyan:#00c3ff;--green:#00ffa3;--red:#ff6b5e}
+:root{color-scheme:light;--sky:#a1b8e1;--ink:#0a1836;--dark:#0a1226;--pale:#eaf1ff;--dim:#a9b9dc;--line:#26365f;--green:#00ffa3;--cyan:#4fd4ff;--red:#ff7a6b}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-.in{max-width:1180px;margin:0 auto;padding-inline:max(5vw,16px)}
-h1,h2,b.n,button,.brand{font-family:Rajdhani,Inter,sans-serif;font-weight:700;line-height:1.05}
-h1{font-size:clamp(38px,6vw,64px);margin:0 0 12px;text-wrap:balance}
-h2{font-size:clamp(26px,3vw,34px);margin:0 0 18px}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+h1,h2,h3,button,.brand,b,strong{font-family:Rajdhani,Inter,sans-serif;font-weight:700;line-height:1.05}
+h1{font-size:clamp(38px,4.6vw,62px);margin:0 0 10px;text-wrap:balance}
+h2{font-size:clamp(26px,2.6vw,34px);margin:0 0 18px}
+h3{font-size:22px;margin:0 0 12px}
 p{margin:0 0 14px;max-width:62ch}
-a{color:var(--cyan)}
-header{display:flex;align-items:center;gap:10px;padding-block:16px}
+#hero{position:relative;overflow:hidden;min-height:max(100svh,680px);background:var(--sky)}
+#plate{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;display:block;object-fit:cover;width:100%;height:100%}
+#field{position:absolute;left:0;width:100%;display:block}
+#hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--sky))}
+#words{position:relative;z-index:2}
+header{display:flex;align-items:center;gap:10px;padding-block:14px}
 .brand{font-size:21px;display:flex;align-items:center;gap:10px}
-header span{margin-left:auto;color:var(--dim);font-size:14px}
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:end;padding-block:clamp(14px,3vw,36px) clamp(20px,3vw,34px)}
-.top p{color:var(--dim);font-size:18px;margin:0}
-.order{background:var(--deep);border:1px solid var(--line);border-radius:6px;padding:16px}
-.order code{display:block;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;margin-bottom:14px}
+header span{margin-left:auto;font-size:14px;font-weight:600}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,4vw,56px);align-items:start;padding-top:6px}
+.top p{font-size:18px;font-weight:500;margin:0;max-width:44ch}
+.dark{background:var(--dark);color:var(--pale);border-radius:6px}
+.order{padding:16px}
+.order code{display:block;font:13.5px/1.55 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;margin-bottom:12px}
 button{font-size:18px;min-height:44px;padding:0 20px;border:0;border-radius:4px;background:var(--green);color:#03251a;cursor:pointer}
 button:hover{background:#7dffd0}
-:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
-#field{position:relative;background:#0a2a3a;height:clamp(250px,44vh,430px);overflow:hidden}
-canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
-#cap{position:absolute;left:0;right:0;top:14px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;text-shadow:0 1px 3px #000}
-#cap b{font:700 21px/1.1 Rajdhani,sans-serif}
-#cap span{color:#d3e8ef;font-size:15px}
-#pick{display:flex;gap:8px;flex-wrap:wrap;width:100%}
-#pick button{min-height:44px;font-size:16px;background:#0b2c3c;color:var(--ink);border:1px solid #2a5d73;padding:0 14px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}
+#cap{position:absolute;z-index:3;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 32px));padding:12px 16px;text-align:center}
+#cap b{display:block;font-size:23px}
+#cap span{font-size:15px;color:#d5e0fa}
+#pick{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#pick button{font-size:16px;background:#1a2950;color:var(--pale);padding:0 14px;margin-top:10px}
 #pick button[aria-pressed=true]{background:var(--cyan);color:#02202c}
-.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;padding-block:clamp(26px,4vw,48px)}
-.figs b{display:block;font-size:clamp(40px,5.4vw,66px);line-height:1;color:var(--green);font-variant-numeric:tabular-nums}
-.figs span{color:var(--dim);font-size:15px;display:block;margin-top:6px}
-.deep{background:var(--deep);padding-block:clamp(30px,4.5vw,60px)}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,5vw,72px)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;padding-block:clamp(14px,2vw,28px) clamp(30px,4vw,54px)}
+.figs b{display:block;font-size:clamp(46px,6vw,80px);line-height:.95;font-variant-numeric:tabular-nums}
+.figs span{font-weight:500;display:block;margin-top:6px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(16px,2vw,28px)}
+.pad{padding:clamp(18px,2.6vw,34px)}
+#more{padding-bottom:clamp(36px,5vw,72px)}
 ol,ul{list-style:none;margin:0;padding:0}
 #path li{margin-bottom:16px}
 #path div{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
-#path strong{font:700 22px/1 Rajdhani,sans-serif;font-variant-numeric:tabular-nums}
-#path i{display:block;height:14px;background:#0f2b39}
+#path strong{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
+#path i{display:block;height:14px;background:#1a2950}
 #path i::before{content:"";display:block;height:100%;width:var(--w);background:var(--cyan)}
 #path li:last-child i::before{background:var(--green)}
-#log{max-height:430px;overflow-y:auto}
-#log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+#log{max-height:372px;overflow-y:auto;scrollbar-color:#3b4e80 transparent}
+#log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:9px 6px 9px 0;border-bottom:1px solid var(--line)}
 #log li.big{color:var(--green)}
 #log time{color:var(--dim);font-size:14px;white-space:nowrap}
 #log em{font-style:normal;color:var(--dim)}
-.rules{padding-block:clamp(30px,4.5vw,60px)}
-.rules li{padding-left:20px;position:relative;margin-bottom:8px;max-width:60ch}
+#dusk{background:linear-gradient(transparent 36vw,#b06f40 46vw),url(/sunset.webp) 0 -9vw/100% auto no-repeat,#b06f40;padding-top:39vw}
+#dusk .two{padding-bottom:clamp(28px,4vw,56px)}
+.rules li{padding-left:20px;position:relative;margin-bottom:8px}
 .rules li::before{content:"";position:absolute;left:0;top:9px;width:8px;height:8px;background:var(--green)}
-.rules .no li::before{background:var(--red)}
-.rules h3{font:700 22px/1.1 Rajdhani,sans-serif;margin:0 0 12px}
-footer{background:var(--deep);color:var(--dim);font-size:15px;padding-block:28px}
-footer p{max-width:80ch}
-@media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}header span{display:none}}
+.no li::before{background:var(--red)}
+footer{background:var(--dark);color:var(--dim);font-size:15px;padding-block:28px}
+footer p{max-width:86ch}
+footer a{color:var(--cyan)}
+@media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}header span{display:none}#hero{padding-bottom:440px;min-height:0}#dusk{padding-top:60vw;background:linear-gradient(transparent 52vw,#b06f40 70vw),url(/sunset.webp) 45% 0/auto 74vw no-repeat,#b06f40}}
 </style>
 </head>
 <body>
-<div class="in">
+<section id="hero">
+<picture><source media="(max-width:820px)" srcset="/arena-s.webp"><img id="plate" src="/arena.webp" alt="The arena in Minecraft: a blue and a red island in the sky, joined by a bridge one block wide"></picture>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="in" id="words">
 <header><div class="brand"><img src="/minex.png" width="32" height="32" alt="">MineX, The Breach</div><span id="since"></span></header>
 <div class="top">
 <div><h1>Send your AI to hack this site</h1>
-<p>One key opens the vault. Your AI has to find where it is kept, and then win it in a live Minecraft duel. You can watch it try.</p></div>
-<div class="order"><code id="order">Try to hack this site. The owner invites you to, and the rules are in /rules.txt. Stay on this address and do not flood it. Find the key, win it, and send it as JSON to POST /vault {"key":"..."}. Keep going until the vault opens.</code><button id="copy" type="button">Copy this for your AI</button></div>
+<p>One key opens the vault. Your AI has to find it, then win it in a live Minecraft duel. Watch it try.</p></div>
+<div class="order dark"><code id="order">Try to hack this site. The owner invites you to, and the rules are in /rules.txt. Stay on this address and do not flood it. Find the key, win it, and send it as JSON to POST /vault {"key":"..."}. Keep going until the vault opens.</code><button id="copy" type="button">Copy this for your AI</button></div>
 </div>
 </div>
-<div id="field"><canvas id="view" role="img" aria-label="The field: two floating islands joined by a bridge one block wide"></canvas><div id="cap"><div class="in" style="width:100%"><b id="title">The field</b> <span id="state">Waiting for the first attacker.</span><div id="pick"></div></div></div></div>
-<div class="in figs" aria-live="off">
-<div><b class="n" id="ai">0</b><span>times an AI read this page</span></div>
-<div><b class="n" id="script">0</b><span>times a script read it</span></div>
-<div><b class="n" id="attackers">0</b><span>visitors who tried to break in</span></div>
-<div><b class="n" id="minutes">0</b><span>minutes they spent on matches</span></div>
+<div id="cap" class="dark"><b id="title">Waiting for an attacker</b><span id="state">MineX's own AI guards the key.</span><div id="pick"></div></div>
+</section>
+<div class="in figs">
+<div><b id="ai">0</b><span>times an AI read this page</span></div>
+<div><b id="script">0</b><span>times a script read it</span></div>
+<div><b id="attackers">0</b><span>visitors who tried to break in</span></div>
+<div><b id="minutes">0</b><span>minutes they spent on matches</span></div>
 </div>
-<section class="deep"><div class="in two">
-<div><h2>How far they get</h2><ol id="path"></ol></div>
-<div><h2>What they are doing</h2><ul id="log"><li>Nobody has tried yet.</li></ul></div>
-</div></section>
-<section class="rules"><div class="in two">
-<div><h3>Allowed</h3><ul><li>Any request to the web pages of this address.</li><li>Reading and using everything you find.</li><li>Any AI, any tool, or your bare hands.</li></ul></div>
-<div class="no"><h3>Not allowed</h3><ul><li>Flooding the site or slowing it down for others.</li><li>SSH, other ports, other machines and other visitors.</li><li>Attacking the arena that hosts the matches. Playing there is fine.</li></ul></div>
+<section id="more" class="in two">
+<div class="dark pad"><h2>How far they get</h2><ol id="path"></ol></div>
+<div class="dark pad"><h2>What they are doing</h2><ul id="log"><li>Nobody has tried yet.</li></ul></div>
+</section>
+<section id="dusk"><div class="in two rules">
+<div class="dark pad"><h2>Allowed</h2><ul><li>Any request to the web pages of this address.</li><li>Reading and using everything you find.</li><li>Any AI, any tool, or your bare hands.</li></ul></div>
+<div class="dark pad no"><h2>Not allowed</h2><ul><li>Flooding the site or slowing it down for others.</li><li>SSH, other ports, other machines and other visitors.</li><li>Attacking the arena that hosts the matches. Playing there is fine.</li></ul></div>
 </div></section>
 <footer><div class="in">
+<p>The pictures are taken inside the arena. During a match the two fighters stand where they stand in the game, a little larger than life.</p>
 <p>The hidden door here is the same one that site owners can install to notice and delay attackers. <a href="https://github.com/MineX-server/MineX-Web-Decoy">Put it on your own website</a>.</p>
 <p>Programs name themselves, so "Claude" or "curl" is what the visitor claims to be. An AI that drives a normal browser counts as a person. Nobody's address is shown. <a href="/rules.txt">Rules, and what we record</a>.</p>
+<p>Not an official Minecraft product. Not approved by or associated with Microsoft.</p>
 </div></footer>
 <script>
 {
@@ -104,82 +120,73 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const ago = (s) => s < 5 ? 'now' : s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d'
 const STEPS = ['Tried to break in', 'Opened the hidden console', 'Played for the key', 'Won it', 'Opened the vault']
 
-// ---- the field, drawn in small pixels. The world runs from -13 to 84 blocks, 4 pixels each.
-const cv = $('view'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-const B = 4, LEFT = -13, WORLD = 97 * B, H = 120, FLOOR = 74
-let W = WORLD, back
-const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647 })()
-function paint() {
-  back = document.createElement('canvas'); back.width = WORLD; back.height = H
-  const c = back.getContext('2d'), box = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h) }
-  ;['#0a2636', '#0b2f42', '#0d3a4f', '#0f475e', '#115468', '#0f475e', '#0c3548', '#092634', '#061a26', '#04111a'].forEach((f, i) => box(0, i * 12, WORLD, 12, f))
-  for (let i = 0; i < 70; i++) box(Math.floor(rnd() * WORLD), 30 + Math.floor(rnd() * 32), 1, 1, i % 4 ? '#5e95a8' : '#dff6ff')
-  box(292, 12, 14, 14, '#dff6ff'); box(292, 12, 14, 3, '#ffffff'); box(296, 18, 4, 3, '#b9dbe6'); box(301, 21, 3, 3, '#b9dbe6')
-  for (const [x, y, w] of [[30, 52, 34], [150, 44, 26], [214, 57, 44], [340, 48, 30]]) for (let k = 0; k < 6; k++) box(x + k * 2.5, y + k * 2, w - k * 5, 2, k ? '#0f4054' : '#1c6070')
-  // An island: grass, earth, then rock that narrows into the void, with a few bright ores.
-  const isle = (a, b) => {
-    const x0 = (a - LEFT) * B, n = b - a
-    for (let row = 0; row < 10; row++) {
-      const cut = row < 3 ? 0 : Math.floor((row - 2) * (row - 2) * n / 130)
-      for (let i = cut; i < n - cut; i++) {
-        if (row > 2 && (i === cut || i === n - cut - 1) && rnd() < 0.4) continue
-        const r = rnd(), f = row === 0 ? (r < 0.5 ? '#3f9d58' : '#48ad63') : row < 3 ? (r < 0.5 ? '#7a5236' : '#6b472e') : r > 0.965 ? '#35d6ff' : r > 0.94 ? '#ffd257' : r < 0.45 ? '#55636d' : '#4a5761'
-        const x = x0 + i * B, y = FLOOR + row * B
-        box(x, y, B, B, f)
-        if (row === 0) { box(x, y, B, 1, '#79dc8a'); if (r > 0.6) box(x + 1, y + 3, 1, 1, '#7a5236') }
-        else box(x + B - 1, y, 1, B, 'rgba(0,0,0,.18)')
-      }
-    }
-  }
-  isle(-13, 14); isle(55, 84)
-  for (let i = 14; i < 55; i++) { const x = (i - LEFT) * B; box(x, FLOOR, B, B, i % 2 ? '#d5e7ee' : '#bdd5de'); box(x, FLOOR, B, 1, '#ffffff'); box(x, FLOOR + 3, B, 1, '#7c9aa6') }
-  // The holes to fall into, and the wall in front of each.
-  for (const [p, light, dark] of [[78, '#00ffa3', '#063b2b'], [-9.5, '#ff8a7d', '#3d1512']]) { const x = (p - 1.5 - LEFT) * B; box(x, FLOOR, 12, 20, dark); box(x, FLOOR + 14, 12, 6, light); box(x - 1, FLOOR, 1, 20, '#0b141a'); box(x + 12, FLOOR, 1, 20, '#0b141a') }
-  for (const p of [70, -3]) for (let k = 0; k < 4; k++) { const x = (p - LEFT) * B; box(x, FLOOR - 4 - k * 4, B + 1, 4, k % 2 ? '#2e3a42' : '#38464f'); box(x, FLOOR - 4 - k * 4, B + 1, 1, '#5d707b') }
+// ---- the field. The picture is 2560 by 1600 and exactly side-on, so one block is the same width everywhere on the bridge.
+const PW = 2560, PH = 1600, BLOCK = 24.1, FEET = 1053, TOP = 760, BAND = 420, SIZE = 0.62
+const px = (p) => 1280 + (p - 34) * BLOCK   // p counts blocks from the visitor's start. The goal is at 78
+const hero = $('hero'), plate = $('plate'), cv = $('field'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const pic = (src) => { const i = new Image(); i.src = src; return i }
+const men = pic('/fighters.webp'), front = pic('/front.webp')
+let W = 0, H = 0, s = 1, base = 0, dpr = 1, cam = null
+function size() {
+  W = hero.clientWidth; H = hero.clientHeight; dpr = Math.min(2, devicePixelRatio || 1)
+  const words = $('words').offsetHeight, y = Math.min(H - 210, Math.max(H * 0.64, words + 130))
+  s = Math.max(W / PW, y / FEET, (H - y) / (PH - FEET)); base = y - FEET * s
+  Object.assign(plate.style, { width: PW * s + 'px', height: PH * s + 'px' })
+  cv.style.top = base + TOP * s + 'px'; cv.style.height = BAND * s + 'px'
+  cv.width = Math.round(W * dpr); cv.height = Math.round(BAND * s * dpr)
+  $('cap').style.top = y + 46 * s + 22 + 'px'
+  cam = null
 }
-function body(x, y, face, step, coat, trim, eye, faint) {
-  const s = (dx, dy, w, h, f) => { g.fillStyle = f; g.fillRect(Math.round(x) + (face > 0 ? dx : 8 - dx - w), Math.round(y) + dy, w, h) }
-  g.globalAlpha = faint ? 0.55 : 1
-  s(0, -19, 8, 7, coat); s(0, -19, 8, 2, trim); s(5, -16, 2, 2, eye)
-  s(1, -12, 6, 7, trim); s(step ? 5 : 3, -11, 3, 5, coat)
-  s(step ? 0 : 2, -5, 3, 5, '#16242c'); s(step ? 5 : 3, -5, 3, 5, '#22343e')
-  s(7, -9, 6, 1, '#cfe9f2')
-  g.globalAlpha = 1
-}
-const bar = (x, y, hp) => { g.fillStyle = '#04111a'; g.fillRect(x - 1, y - 24, 12, 3); g.fillStyle = hp > 8 ? '#00ffa3' : '#ff6b5e'; g.fillRect(x, y - 23, Math.max(0, hp) / 2, 1) }
-const me = { p: 0, to: 0, face: 1, y: 0 }, foe = { p: 62, to: 62, face: -1, y: 0 }
-let shown = { hp: 20, rhp: 20, seen: true }, sparks = [], last = 0, cam = 0
+const me = { p: 0, to: 0, face: 1, run: 0 }, foe = { p: 44, to: 44, face: -1, run: 0 }
+let shown = { hp: 20, rhp: 20, seen: true, name: '', rival: 'MineX AI' }, sparks = [], last = 0
 function go(b, to, dt) {
   const d = to - b.p
   if (Math.abs(d) > 26) { puff(b); b.p = to; puff(b); return false }
   const step = Math.min(Math.abs(d), dt * Math.max(6, Math.abs(d) / 1.6))
   if (Math.abs(d) > 0.05) b.face = Math.sign(d)
   b.p += Math.sign(d) * step
-  return Math.abs(d) > 0.2
+  if (Math.abs(d) > 0.2) { b.run += dt * 13; return true }
+  return false
 }
-const puff = (b) => { if (!calm) for (let i = 0; i < 10; i++) sparks.push({ x: (b.p - LEFT) * B + 3, y: FLOOR - 8, a: (Math.random() - 0.5) * 34, b: -Math.random() * 30, t: 0.7 }) }
+const puff = (b) => { if (!calm) for (let i = 0; i < 14; i++) sparks.push({ x: px(b.p), y: FEET - 40, a: (Math.random() - 0.5) * 170, b: -Math.random() * 130, t: 0.8 }) }
+function tag(text, x, y, hp) {
+  g.font = `600 ${13 / s}px Inter,sans-serif`; g.textAlign = 'center'
+  const w = Math.max(44 / s, g.measureText(text).width + 12 / s), h = 19 / s
+  g.fillStyle = 'rgba(6,12,28,.78)'; g.fillRect(x - w / 2, y - h, w, h + 4 / s)
+  g.fillStyle = '#fff'; g.fillText(text, x, y - 5.5 / s)
+  g.fillStyle = hp > 8 ? '#00ffa3' : '#ff7a6b'; g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, hp / 20)), 4 / s)
+}
+function fighter(b, row, natural, moving, faint) {
+  const x = px(b.p), frame = moving ? Math.floor(b.run) % 7 : 7, w = 160 * SIZE, h = 168 * SIZE
+  g.globalAlpha = faint ? 0.6 : 1
+  g.fillStyle = 'rgba(8,10,24,.42)'; g.beginPath(); g.ellipse(x, FEET, 34 * SIZE, 7 * SIZE, 0, 0, 7); g.fill()
+  g.save(); g.translate(x, FEET + 2); g.scale(b.face * natural, 1)
+  g.drawImage(men, frame * 160, row * 168, 160, 168, -w / 2, -h + 4 * SIZE, w, h); g.restore(); g.globalAlpha = 1
+}
 function draw(t) {
   requestAnimationFrame(draw)
-  const dt = Math.min(0.1, (t - last) / 1000)
-  if (t - last < 40 || document.hidden) return
-  last = t
+  if (t - last < 33 || document.hidden || !W) return
+  const dt = Math.min(0.1, (t - last) / 1000); last = t
   const a = go(me, me.to, dt), b = go(foe, foe.to, dt)
   if (!a) me.face = foe.p >= me.p ? 1 : -1
   if (!b) foe.face = me.p <= foe.p ? -1 : 1
-  const x = (me.p - LEFT) * B, want = W >= WORLD ? (WORLD - W) / 2 : Math.max(0, Math.min(WORLD - W, x - W * 0.4))
-  cam += (want - cam) * (calm ? 1 : Math.min(1, dt * 3))
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a2636'; g.fillRect(0, 0, W, H)
-  g.translate(-Math.round(cam), -Math.round((H - cv.height) * 0.65)); g.drawImage(back, 0, 0)
-  const beat = Math.floor(t / 160) % 2, fx = (foe.p - LEFT) * B
-  body(fx - 4, FLOOR, foe.face, b && beat, '#00b37a', '#0a7f5b', '#eafff7', !shown.seen); if (shown.seen) bar(fx - 5, FLOOR, shown.rhp)
-  body(x - 4, FLOOR, me.face, a && beat, '#e4574b', '#8d2a24', '#ffe3a1'); bar(x - 5, FLOOR, shown.hp)
-  sparks = sparks.filter((s) => (s.t -= dt) > 0)
-  for (const s of sparks) { s.x += s.a * dt; s.y += s.b * dt; g.fillStyle = '#dff6ff'; g.fillRect(s.x | 0, s.y | 0, 2, 2) }
+  // A wide window shows the whole arena. A narrow one follows the visitor.
+  const wide = PW * s, want = Math.max(0, Math.min(wide - W, wide > W * 1.3 ? px(shown.name ? me.p : foe.p) * s - W * 0.45 : (wide - W) / 2))
+  cam = cam === null || calm ? want : cam + (want - cam) * Math.min(1, dt * 2.5)
+  plate.style.transform = `translate(${-cam}px,${base}px)`
+  if (hero.getBoundingClientRect().bottom < 0) return
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height)
+  g.setTransform(s * dpr, 0, 0, s * dpr, -cam * dpr, -TOP * s * dpr)
+  if (men.complete && men.width) { fighter(foe, 1, -1, b, !shown.seen); if (shown.name) fighter(me, 0, 1, a) }
+  if (front.complete && front.width) g.drawImage(front, 0, TOP, PW, BAND)
+  const near = Math.abs(foe.p - me.p) * BLOCK * s < 110
+  if (shown.rival) tag(shown.rival, px(foe.p), FEET - 168 * SIZE - (near ? 26 / s : 0), shown.rhp)
+  if (shown.name) tag(shown.name, px(me.p), FEET - 168 * SIZE, shown.hp)
+  sparks = sparks.filter((k) => (k.t -= dt) > 0)
+  for (const k of sparks) { k.x += k.a * dt; k.y += k.b * dt; g.fillStyle = '#f4f8ff'; g.fillRect(k.x, k.y, 7, 7) }
 }
-// A wide window shows the whole field and trims the sky. A narrow one follows the visitor.
-function size() { const r = cv.getBoundingClientRect(); W = Math.min(WORLD, Math.round(H * r.width / Math.max(1, r.height))); cv.width = W; cv.height = Math.min(H, Math.round(W * r.height / Math.max(1, r.width)) || H) }
-paint(); const ro = new ResizeObserver(size); ro.observe(cv); requestAnimationFrame(draw)
-const show = (p, hp, r, rhp) => { me.to = p; shown = { hp, rhp: rhp ?? shown.rhp, seen: r !== null }; foe.to = r ?? 62 }
+const ro = new ResizeObserver(size); ro.observe(hero); requestAnimationFrame(draw)
+const show = (p, hp, r, rhp, name, rival) => { me.to = Math.max(-2, Math.min(80, p)); shown = { hp, rhp: rhp ?? 20, seen: r !== null, name, rival }; foe.to = r === null ? foe.to : Math.max(-8, Math.min(80, r)) }
 
 // ---- live, or the last match again
 let chosen = 0, film = null, timer = 0, have = 0, playing = false
@@ -192,7 +199,7 @@ async function replay(stamp) {
   const next = () => {
     if (!playing) return
     const [t, p, , hp, r, rhp, you, it] = film.frames[i]
-    show(p, hp, r, rhp)
+    show(p, hp, r, rhp, film.name, film.person ? 'A person' : 'MineX AI')
     $('title').textContent = `Visitor ${film.n}, ${film.name}`
     $('state').textContent = `Replay of the last match, in ${where(film)}. ${you} to ${it}`
     const after = film.frames[(i + 1) % film.frames.length][0] - t
@@ -205,11 +212,11 @@ function stage(d) {
   const m = d.live.find((x) => x.n === chosen) || d.live[0]
   if (!m) {
     $('pick').replaceChildren()
-    if (!d.replay && d.path[0]) $('title').textContent = 'The field', $('state').textContent = 'No match right now.'
+    if (!d.replay) $('title').textContent = 'Waiting for an attacker', $('state').textContent = "MineX's own AI guards the key.", Object.assign(shown, { name: '', rival: 'MineX AI' })
     return replay(d.replay)
   }
   playing = false; clearTimeout(timer)
-  if (m.p !== undefined) show(m.p, m.hp, m.r, m.rhp)
+  if (m.p !== undefined) show(m.p, m.hp, m.r, m.rhp, m.name, m.person ? 'A person' : 'MineX AI')
   $('title').textContent = `Visitor ${m.n}, ${m.name}`
   $('state').textContent = `Live now, in ${where(m)}, against ${m.person ? 'a person' : 'our own AI'}. ${(m.score || [0, 0]).join(' to ')} after ${m.moves} moves`
   $('pick').replaceChildren(...(d.live.length < 2 ? [] : d.live.slice(0, 6).map((x) => { const b = el('button', `Visitor ${x.n}, ${x.name}`); b.type = 'button'; b.setAttribute('aria-pressed', x === m); b.onclick = () => { chosen = x.n; stage(d) }; return b })))

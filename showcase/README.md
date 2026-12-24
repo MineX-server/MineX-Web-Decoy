@@ -20,7 +20,7 @@ line again to update: the hidden paths, the secret and the numbers stay.
 
 * The service has its own user, cannot change its own code, and gets at most 260 MB.
 * It cannot reach the cloud provider's internal service, private networks or anything but HTTPS outside.
-* Each address gets about 12 requests a second. The page stops for the day after 300 MB (`DAY_MB`).
+* Each address gets about 12 requests a second. The page stops for the day after 600 MB (`DAY_MB`).
 
 ## What the numbers mean
 

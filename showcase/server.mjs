@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url)), env = process.env
 const PORT = Number(env.PORT || 8790), DATA = env.DATA || join(HERE, 'data'), KIT = env.KIT || join(HERE, 'breach')
-const DAY_MB = Number(env.DAY_MB || 300)
+const DAY_MB = Number(env.DAY_MB || 600)
 const { createDecoy, load } = await import(join(KIT, 'decoy.mjs'))
 mkdirSync(DATA, { recursive: true, mode: 0o700 })
 
@@ -137,25 +137,25 @@ function watch(answer, id, person) {
 function finish(m) {
   live.delete(m.id)
   // Keep the last match worth seeing, so the field is never empty.
-  if (m.frames.length > 7) dirty = true, S.replay = { n: m.n, name: m.name, at: Date.now(), minecraft: m.minecraft, frames: m.frames }
+  if (m.frames.length > 7) dirty = true, S.replay = { n: m.n, name: m.name, person: m.person, at: Date.now(), minecraft: m.minecraft, frames: m.frames }
 }
 setInterval(() => {
   for (const m of live.values()) if (Date.now() - m.last > 130000) finish(m)
 }, 5000).unref()
 
 // ---------------------------------------------------------------- the pages
-const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png' }
+const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' }
 const pages = {}
 const page = (path, file, change = (x) => x) => {
   const type = TYPES[file.split('.').pop()], raw = readFileSync(join(HERE, 'public', file)), small = /text/.test(type)
   const body = small ? Buffer.from(change(raw.toString())) : raw
   pages[path] = { type, body, zip: small ? gzipSync(body) : null, keep: small ? 'no-cache' : 'public, max-age=604800' }
 }
-page('/', 'index.html')
+page('/', 'index.html', (t) => t.replaceAll('@SITE@', (env.SITE || '').replace(/[^\w:/.-]/g, '')))
 page('/rules.txt', 'rules.txt')
 page('/.well-known/security.txt', 'rules.txt')
 page('/robots.txt', 'robots.txt', (t) => t.replace('@CONSOLE@', config.console))
-for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png']) page('/' + f, f)
+for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'front.webp', 'fighters.webp', 'sunset.webp', 'share.jpg']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
 const small = (n) => Object.keys(n).length

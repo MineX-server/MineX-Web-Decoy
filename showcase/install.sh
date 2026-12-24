@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE=${1:-:80} APP=/opt/hack-this-site
+URL=; [ "$SITE" = :80 ] || URL=https://$SITE
 [ "$(id -u)" = 0 ] || { echo 'run it with sudo'; exit 1; }
 [[ $SITE =~ ^(:80|[a-z0-9.-]+\.[a-z]{2,})$ ]] || { echo "not a site name: $SITE"; exit 1; }
 if [ -s /etc/caddy/Caddyfile ] && [ ! -d $APP ] && [ -d /var/www ] && ls -A /var/www 2>/dev/null | grep -qv '^html$'; then
@@ -31,7 +32,7 @@ After=network-online.target
 Wants=network-online.target
 [Service]
 User=hack
-Environment=PORT=8790 DATA=$APP/data KIT=$APP/breach
+Environment=PORT=8790 DATA=$APP/data KIT=$APP/breach SITE=$URL
 ExecStart=/usr/bin/node --max-old-space-size=160 $APP/server.mjs
 Restart=always
 RestartSec=3

@@ -3,6 +3,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Match, RULES, random } from './game.mjs'
 
 export const LEVELS = ['probe', 'door', 'play', 'key']
@@ -67,9 +68,19 @@ export function check(config) {
 }
 
 /** Read the config from BREACH_CONFIG or from config.json beside this file. */
-export function load(folder = dirname(new URL(import.meta.url).pathname)) {
+export function load(folder = dirname(fileURLToPath(import.meta.url))) {
   const text = process.env.BREACH_CONFIG || readFileSync(join(folder, 'config.json'), 'utf8')
   return { ...JSON.parse(text), folder }
+}
+
+/** For use inside a site. With a missing or broken config the decoy stays off and the site works as before. */
+export function open(folder) {
+  try {
+    return createDecoy(load(folder))
+  } catch (error) {
+    console.error('[decoy] is off:', error.message)
+    return { owns: () => false, web: async () => null, spot() {}, node: (req, res, next) => (next ? next() : res.writeHead(404).end()) }
+  }
 }
 
 export function createDecoy(options = load()) {

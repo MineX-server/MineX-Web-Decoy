@@ -108,7 +108,8 @@ async function install(kind, n) {
       } else run(process.execPath, [join(dir, 'breach/cli.mjs'), 'serve', '--port', side])
       await up(`http://127.0.0.1:${side}/`)
     }
-    start[web](recipe(web))
+    const recipeText = recipe(web)
+    start[web](recipeText)
     await up(site)
     const report = cli('doctor', '--site', site)
     must(report, 'doctor')
@@ -118,6 +119,18 @@ async function install(kind, n) {
     cli('off')
     const closed = (await fetch(site + door)).status
     cli('on')
+    if (kind === 'express') {
+      await end()
+      rmSync(join(dir, 'breach/config.json'))
+      start[web](recipeText)
+      if ((await up(site)).status !== 200) throw new Error('the site broke without the config')
+      await end()
+      rmSync(join(dir, 'breach'), { recursive: true })
+      const cjs = recipeText.split('// In a CommonJS file:\n')[1].split('\n\n')[0]
+      writeFileSync(join(dir, 'app.cjs'), `const app = require('express')()\n${cjs}\napp.get('/', (q, r) => r.send('home'))\napp.listen(${port}, '127.0.0.1')\n`)
+      run(process.execPath, ['app.cjs'])
+      if ((await up(site)).status !== 200) throw new Error('the site broke without the folder')
+    }
     if (closed !== 404) throw new Error(`off answered ${closed}`)
     console.log(` ok   ${kind}: ${report.out.match(/ ok /g).length} doctor checks, site unchanged, off and on work`)
   } catch (e) {

@@ -6,10 +6,11 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { check, createDecoy, invent } from './decoy.mjs'
+import { fileURLToPath } from 'node:url'
+import { check, createDecoy, invent, open } from './decoy.mjs'
 import { Match } from './game.mjs'
 
-const CLI = new URL('./cli.mjs', import.meta.url).pathname
+const CLI = fileURLToPath(new URL('./cli.mjs', import.meta.url))
 const listen = (handler) => new Promise((done) => {
   const s = createServer(handler)
   s.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${s.address().port}`, close: () => (s.closeAllConnections(), s.close()) }))
@@ -192,7 +193,7 @@ test('Request and Response servers work too', async () => {
 })
 
 test('install, connect, doctor, off, on', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'breach-')), run = (...a) => new Promise((done) => {
+  const dir = mkdtempSync(join(tmpdir(), 'my site ')), run = (...a) => new Promise((done) => {
     const p = spawn(process.execPath, a), out = []
     p.stdout.on('data', (x) => out.push(x))
     p.stderr.on('data', (x) => out.push(x))
@@ -222,10 +223,29 @@ test('install, connect, doctor, off, on', async () => {
     assert.equal(await (await fetch(site.url + config.console)).text(), 'home')
     await run(cli, 'on')
     assert.match(await (await fetch(site.url + config.console)).text(), /Locked/)
+    const alone = await run('--input-type=module', '-e', `const m = await import(${JSON.stringify(new URL('file://' + folder.replaceAll(' ', '%20') + '/decoy.mjs').href)}); console.log(m.open().config.console)`)
+    assert.equal(alone.out.trim(), config.console, 'the folder has a space in its name')
     const none = await run(CLI, 'init', dir + '/nowhere')
     assert.equal(none.code, 1)
   } finally {
     site.close()
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('a missing or broken config never breaks the site', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'breach-')), quiet = console.error
+  console.error = () => {}
+  try {
+    for (const text of [null, '{', '{"secret":"x"}']) {
+      if (text) writeFileSync(join(dir, 'config.json'), text)
+      const d = open(dir), site = await listen((req, res) => d.node(req, res, () => res.end('home')))
+      assert.equal(await (await fetch(site.url + '/.env')).text(), 'home')
+      assert.equal(await d.web(new Request('http://x/.env')), null)
+      site.close()
+    }
+  } finally {
+    console.error = quiet
     rmSync(dir, { recursive: true })
   }
 })

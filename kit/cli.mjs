@@ -87,17 +87,17 @@ function recipe() {
 `
   const texts = {
     express: `// Before your routes and before express.static:
-import { createDecoy, load } from './breach/decoy.mjs'
-app.use(createDecoy(load()).node)
+import { open } from './breach/decoy.mjs'
+app.use(open().node)
 
 // In a CommonJS file:
-const decoy = import('./breach/decoy.mjs').then((m) => m.createDecoy(m.load()))
-app.use((req, res, next) => decoy.then((d) => d.node(req, res, next), next))
+const decoy = import('./breach/decoy.mjs').then((m) => m.open()).catch(() => null)
+app.use((req, res, next) => decoy.then((d) => (d ? d.node(req, res, next) : next())))
 
 // Behind a proxy, set "trustProxy": true in breach/config.json.`,
     node: `// First line of your request handler. The rest of your handler goes in the last argument:
-import { createDecoy, load } from './breach/decoy.mjs'
-const decoy = createDecoy(load())
+import { open } from './breach/decoy.mjs'
+const decoy = open()
 http.createServer((req, res) => decoy.node(req, res, () => yourHandler(req, res)))`,
     next: `// Run the decoy as its own process (node breach/cli.mjs serve --port ${p}) and add this to next.config:
 async rewrites() {
@@ -108,8 +108,8 @@ ${[...all, c.console + '/:path*'].map((x) => `    { source: '${x}', destination:
 // Keep your own rewrites. Set "trustProxy": true in breach/config.json.
 // On a serverless host, run the decoy on any small server you own and use its https address in place of ${url}.`,
     fetch: `// Hono, Bun, Deno and other Request/Response servers, before your routes. One long running process:
-import { createDecoy, load } from './breach/decoy.mjs'
-const decoy = createDecoy(load())
+import { open } from './breach/decoy.mjs'
+const decoy = open()
 const answer = await decoy.web(request, visitorAddress)
 if (answer) return answer`,
     nginx: `${sidecar}#    Inside the server { } block of your site:
@@ -162,6 +162,7 @@ async function doctor() {
   if (!site) stop('Say which site to check: node breach/cli.mjs doctor --site https://example.com')
   const decoy = createDecoy({ ...load(HERE), webhook: '', folder: undefined }), c = decoy.config
   const headers = { 'x-breach-test': decoy.testMark(), 'user-agent': 'breach-doctor' }
+  const down = `the decoy process is not running. Start it: node ${join(HERE, 'cli.mjs')} serve --port ${port()}`
   let failed = 0
   const step = async (name, run) => {
     let problem
@@ -194,6 +195,7 @@ async function doctor() {
   })
   for (const path of c.bait) await step(`bait ${path}`, async () => {
     const r = await get(site, path, { headers }), text = await r.text()
+    if (r.status >= 502 && r.status <= 504) return down
     if (r.status !== 200 || !text.includes(c.console)) return `it answered ${r.status} without the bait. Another rule or file wins for this path`
   })
   await step(`false console ${c.console}`, async () => {

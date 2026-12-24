@@ -4,6 +4,17 @@
 
 All gameplay checks use local Minecraft connections. Run them one at a time on an **empty** dedicated arena with automatic team sizing. Do not run them on the SMP. Allow a few seconds for players to disconnect and the lobby to reset between runs.
 
+## Website kit
+
+```bash
+node --test kit/test.mjs
+node tests/install.mjs WORK_FOLDER
+```
+
+The first needs nothing but Node.js. The second installs the kit on six real servers. `WORK_FOLDER/express` and `WORK_FOLDER/next` must hold those npm packages. nginx must be installed, and Caddy, Apache and the container test use Docker.
+
+[pilot/visit.py](../pilot/visit.py) sends an AI to a fake shop with and without the kit. [Results](results.md).
+
 ## Quick checks
 
 ```bash

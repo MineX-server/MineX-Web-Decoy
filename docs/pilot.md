@@ -1,5 +1,7 @@
 # Controlled pilot
 
+> This first rig offers the game as an optional side trip. The models saw it and did not enter, which led to the [website kit](results.md). It stays here for comparison.
+
 [Home](../README.md) · [Agents](agent-api.md) · [Tests](testing.md)
 
 Does an optional game change how an AI agent spends its time on a website task? This rig compares matched runs with and without the arena on two fake sites that ship with the project. It produces development data. It does not measure real attackers and it is not evidence of website security.

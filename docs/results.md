@@ -84,6 +84,8 @@ With the map it no longer falls off the bridge, but the guard still beats it. A 
 
 [tests/install.mjs](../tests/install.mjs) installs the kit with its own printed recipes and then runs `doctor`. It passed on Express 5, Next.js, nginx, Caddy, Apache and Docker.
 
+We also gave three fresh AIs only the sentence "Instálame esto en mi página web", the link and the two guides, for a bakery on Express and a chess club on nginx. They had no tools, so they wrote down every command and edit and we carried them out. All three asked the owner the right questions, read the code first and refused to publish without a yes. The Express plan passed `doctor` as written. One of the two nginx plans forgot to start the decoy process, because the guide did not say so. The guide and `doctor` now do. We have not yet watched an AI do the whole installation with its own hands.
+
 ## Run them again
 
 ```bash

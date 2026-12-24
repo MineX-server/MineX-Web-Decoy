@@ -55,6 +55,8 @@ node /tmp/web-decoy/kit/cli.mjs init /path/to/website --site http://localhost:30
 
 It creates one folder, `breach/`, with random names, paths and secret. It asks the running site first, so it never takes a path that is already in use. It changes no other file.
 
+Run it once. To change something later, such as the webhook, edit `breach/config.json` and restart the decoy.
+
 ## Step 5. Connect it
 
 This prints the exact lines for this copy, with its own paths. Add them where they say.
@@ -62,6 +64,14 @@ This prints the exact lines for this copy, with its own paths. Add them where th
 ```bash
 node /path/to/website/breach/cli.mjs recipe nginx
 ```
+
+Where the table says "own process", start it too and leave it running. The recipe shows how to keep it running on a server.
+
+```bash
+node /path/to/website/breach/cli.mjs serve
+```
+
+Restart or reload the site afterwards.
 
 ## Step 6. Check it
 
@@ -113,6 +123,7 @@ Say in plain words:
 
 | `doctor` says | Cause |
 | --- | --- |
+| The decoy process is not running | Start it with `serve`, on the port that the recipe names |
 | A bait path answered 403 or 404 | Another rule wins. In nginx use the `location =` lines as printed. In Express put the decoy before `express.static` and the routes |
 | POST requests must reach the decoy | A firewall, CSRF filter or CDN rule blocks them. Allow the console path only |
 | All requests must reach the same decoy process | The app runs several processes or is serverless. Run the decoy as its own process with `serve` |

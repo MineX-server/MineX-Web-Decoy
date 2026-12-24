@@ -38,6 +38,8 @@ Visitors appear as a number. The page never shows an address, a match id or free
 `film.mp4` runs while nobody plays. It is a staged fight that we recorded in slow motion inside a private copy of the arena
 with our own programs in every role, and the page says so. `arena.webp` and `sunset.webp` are real pictures of the same field.
 
+`intro.mp4` is the video with a person who explains the idea. It loads only when somebody presses play.
+
 During a match `arena.js` draws the field and both fighters in 3D. The blocks come from `map.txt`, made from the arena of the
 game, and the bodies take 20 steps a second with the walk, turn, swing and hurt poses of the game. People stand where the match
 says they stand. The way between two answers is drawn, not measured. The skins and the block drawings are our own.

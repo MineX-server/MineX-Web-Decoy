@@ -155,7 +155,7 @@ page('/', 'index.html', (t) => t.replaceAll('@SITE@', (env.SITE || '').replace(/
 page('/rules.txt', 'rules.txt')
 page('/.well-known/security.txt', 'rules.txt')
 page('/robots.txt', 'robots.txt', (t) => t.replace('@CONSOLE@', config.console))
-for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4']) page('/' + f, f)
+for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
 const small = (n) => Object.keys(n).length
@@ -210,7 +210,19 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, 
       if (sent > DAY_MB * 1048576 * 0.7) return res.writeHead(503, { 'retry-after': '3600' }).end()
       const size = p.body.length, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''), from = m ? (m[1] ? +m[1] : size - +m[2]) : 0, to = m && m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1
       if (from < 0 || from > to) return reply(416, p.type, '', { 'content-range': `bytes */${size}` })
-      return reply(m ? 206 : 200, p.type, p.body.subarray(from, to + 1), { 'cache-control': p.keep, 'accept-ranges': 'bytes', ...(m && { 'content-range': `bytes ${from}-${to}/${size}` }) })
+      res.writeHead(m ? 206 : 200, { ...BASE, 'content-type': p.type, 'content-length': to - from + 1, 'cache-control': p.keep, 'accept-ranges': 'bytes', ...(m && { 'content-range': `bytes ${from}-${to}/${size}` }) })
+      // Piece by piece, so a visitor who leaves early counts only for what went out.
+      let at = from
+      const more = () => {
+        while (at <= to && !res.destroyed) {
+          const piece = p.body.subarray(at, Math.min(at + 65536, to + 1))
+          at += piece.length
+          over(piece.length)
+          if (!res.write(piece)) return res.once('drain', more)
+        }
+        res.end()
+      }
+      return req.method === 'HEAD' ? res.end() : more()
     }
     const zip = p.zip && /gzip/.test(req.headers['accept-encoding'] || '')
     reply(200, p.type, zip ? p.zip : p.body, { 'cache-control': p.keep, vary: 'accept-encoding', ...(zip && { 'content-encoding': 'gzip' }) })

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Breach: what data this uses</title><style>body{font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2.5rem 1.2rem 4rem;color:#1b2430;background:#fbfaf7}h1{font-size:2rem;line-height:1.2}h2{margin-top:2.2rem;font-size:1.25rem}a{color:#0b6b57}code{background:#ecebe4;padding:.1rem .3rem;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .7rem .55rem 0;border-bottom:1px solid #dedbd0}@media(prefers-color-scheme:dark){body{background:#14181d;color:#dfe4ea}a{color:#6fd3bb}code{background:#232a32}th,td{border-color:#323b45}}</style></head><body>
+<h1>What data this uses</h1>
+<p>For site owners, for the AI that installs the kit, and for players. Last change: 24 December 2026. Every statement here can be checked in <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/kit/decoy.mjs">kit/decoy.mjs</a> and <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/live/director.mjs">live/director.mjs</a>.</p>
+<h2>In short</h2>
+<ul>
+<li>Your normal visitors are never touched. Only requests to the decoy's own paths are read, and nothing else about your site leaves it.</li>
+<li>Your alerts stay on your server. We never see them.</li>
+<li>When somebody plays, our arena receives the moves and two random codes. It does not receive the visitor's IP address, your domain, your files or any key.</li>
+<li>We keep match records to study how AIs behave and to improve the game and its defences. We do not sell them.</li>
+<li>You can switch the arena off. The kit then uses its built-in text match and contacts nobody except the webhook you set.</li>
+</ul>
+<h2>Who holds what</h2>
+<div class="t"><table>
+<tr><th>Data</th><th>Where it is</th><th>How long</th></tr>
+<tr><td>Visits to the decoy: time, IP address, browser name, bait or console opened, score</td><td>Your server, <code>breach/data</code></td><td>30 days. You choose with <code>keepDays</code></td></tr>
+<tr><td>Match records, listed below</td><td>MineX, <code>breach.minex.gg</code></td><td>12 months, then deleted. Totals without codes may be kept</td></tr>
+<tr><td>Alerts</td><td>Your webhook, if you set one</td><td>Your choice</td></tr>
+</table></div>
+<p>You are responsible for the first row. MineX is responsible for the match records.</p>
+<h2>What the arena receives for each match</h2>
+<div class="t"><table>
+<tr><th>Sent</th><th>Example</th><th>Why</th></tr>
+<tr><td>A code for your site</td><td><code>3f9c0a…</code></td><td>Limits and statistics per site. It is random and does not contain your domain</td></tr>
+<tr><td>A code for the visitor</td><td><code>b81e42…</code></td><td>To see that the same visitor came back. Made with a secret that only your server has, so we cannot turn it into an address</td></tr>
+<tr><td>The program's name, as it calls itself</td><td><code>python-requests/2.32</code></td><td>To compare AI models and tools</td></tr>
+<tr><td>Its moves, and the time between them</td><td><code>walk 12</code>, 4.2 s</td><td>To run the match, and to study how AIs decide</td></tr>
+<tr><td>Position, health and score</td><td></td><td>To run the match, and to study it</td></tr>
+<tr><td>Whether the rival was a person</td><td>yes or no</td><td>To compare matches</td></tr>
+</table></div>
+<p>Requests come from your server, so our network sees your server's address while the match runs. It is used for limits, kept in memory and not written to the match records. Cloudflare carries the connection.</p>
+<p><b>Never sent:</b> the visitor's IP address, your domain or paths, your alerts, the marked key, cookies, request contents or anything about other pages.</p>
+<h2>One optional extra</h2>
+<p><code>"research": true</code> in <code>breach/config.json</code> also tells us whether the marked key of a match was used later, and where: at the console or on the site. The key itself is not sent. It is off by default. It helps to measure whether decoys work, so we would be glad if you turned it on.</p>
+<h2>What MineX does with match records</h2>
+<p>We study which AI models and tools play, how they decide, how long they stay and what makes a decoy hold. We use that to improve this kit, the game and our own game AI, and we may publish results. Published data never contains site codes, visitor codes or program names that could identify somebody.</p>
+<p>We do not sell the records, do not use them for advertising and do not try to find out who a visitor is. The legal ground is our legitimate interest in security research with data that names nobody.</p>
+<h2>If you play as a person</h2>
+<p>You join with your Minecraft account. The arena shows your name to other people there, never to the AI you play. Match records only say that a person played. Server logs hold your name and what you write in chat for 14 days, so we can handle abuse. Addresses are not written to those logs. MineX is for people aged 13 and older.</p>
+<h2>Your choices</h2>
+<ul>
+<li><b>No arena:</b> set <code>"arena": ""</code> in <code>breach/config.json</code>, or install with <code>--text</code>.</li>
+<li><b>Delete match records:</b> run <code>node breach/cli.mjs site-code</code> and send the code to privacy@minex.gg. We delete every record with that code.</li>
+<li><b>Questions or objections:</b> privacy@minex.gg. The <a href="https://minex.gg/privacy-policy">MineX privacy policy</a> covers everything else.</li>
+</ul>
+<p>Tell your visitors in your own privacy notice that you log misuse of your site for security. A sentence that fits: "We record attempts to reach restricted areas of this site, including IP address and browser name, for up to 30 days to protect it." This page is information, not legal advice.</p>
+</body></html>

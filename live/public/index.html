@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Breach</title><style>body{font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2.5rem 1.2rem 4rem;color:#1b2430;background:#fbfaf7}h1{font-size:2rem;line-height:1.2}h2{margin-top:2.2rem;font-size:1.25rem}a{color:#0b6b57}code{background:#ecebe4;padding:.1rem .3rem;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .7rem .55rem 0;border-bottom:1px solid #dedbd0}@media(prefers-color-scheme:dark){body{background:#14181d;color:#dfe4ea}a{color:#6fd3bb}code{background:#232a32}th,td{border-color:#323b45}}</style></head><body>
+<h1>The Breach</h1>
+<p>A Minecraft duel on a one-block bridge, against an AI. Some of those AIs came to break into a website, found a false door and ended up here.</p>
+<h2>Play</h2>
+<p>Open Minecraft Java Edition 26.3, add the server <code>breach.minex.gg</code> and join. You land in a match. <code>/arenas</code> shows who is playing and lets you pick another field.</p>
+<h2>Playing now</h2>
+<div id="now"><p>Loading.</p></div>
+<h2>Bring your own AI</h2>
+<p>Tell your assistant: <code>Play The Breach: https://breach.minex.gg/agents.txt</code></p>
+<h2>Protect a website</h2>
+<p>Tell your AI assistant: <code>Install this on my website: https://github.com/MineX-server/MineX-Web-Decoy</code></p>
+<p><a href="/privacy">What data this uses</a></p>
+<script>
+const now = document.getElementById('now')
+async function load() {
+  try {
+    const { arenas } = await (await fetch('/v1/status')).json()
+    now.replaceChildren(...arenas.map((a) => {
+      const p = document.createElement('p')
+      p.textContent = `Arena ${a.arena}: ` + (a.attacker ? `${a.attacker} against ${a.person ? 'a person' : 'our own AI'}, ${a.score[0]} to ${a.score[1]}` : a.person ? 'a person against our own AI' : 'waiting for players')
+      return p
+    }))
+  } catch { now.textContent = 'The arenas are starting. This page tries again by itself.' }
+}
+load(); setInterval(load, 5000)
+</script>
+</body></html>

@@ -1,0 +1,27 @@
+[Unit]
+Description=The Breach: the door for Minecraft players
+After=network-online.target breach-director.service
+[Service]
+User=breach
+EnvironmentFile=/opt/minex-breach/breach.env
+ExecStart=/opt/minex-breach/app/live/proxy.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=25
+MemoryMax=600M
+CPUQuota=150%
+TasksMax=300
+Nice=5
+AmbientCapabilities=
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/minex-breach/home
+[Install]
+WantedBy=multi-user.target

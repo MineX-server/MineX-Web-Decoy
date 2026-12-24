@@ -63,6 +63,8 @@ async function init() {
   }
   if (flags.webhook) config.webhook = String(flags.webhook)
   if (flags.proxy) config.trustProxy = true
+  if (flags.text) config.arena = ''
+  if (flags.research) config.research = true
   createDecoy(config)
   mkdirSync(join(folder, 'data'), { recursive: true, mode: 0o700 })
   for (const file of FILES) copyFileSync(join(HERE, file), join(folder, file))
@@ -72,6 +74,7 @@ async function init() {
   say(`Installed in ${folder}. No page of your site was changed and nothing answers yet.`)
   say(flags.site ? 'The paths below are free on your site.' : 'The site was not checked. Run doctor after you connect it.')
   say(`  false console  ${config.console}\n  bait           ${config.bait.join('  ')}`)
+  say(config.arena ? `  arena          ${config.arena}, live Minecraft. It gets moves and random codes, no addresses. --text turns it off` : '  arena          none, the built-in text match')
   if (edge.size) say(`Cloudflare blocks these before they reach you, so they were not used: ${[...edge].join('  ')}`)
   say(`Next: node ${join(folder, 'cli.mjs')} recipe <express|node|next|fetch|nginx|caddy|apache|docker|pages>`)
 }
@@ -252,6 +255,11 @@ async function doctor() {
     const ip = rows.at(-1).ip
     if (/^(::1|127\.|::ffff:127\.|::ffff:172\.|172\.)/.test(ip) && !/localhost|127\.0\.0\.1/.test(site)) return `the visitor address is ${ip}, which looks like your proxy. Set "trustProxy": true and restart`
   })
+  if (c.arena) {
+    // The site works without the arena, so this is news and not a failure.
+    const live = await get(c.arena, '/v1/status').then((r) => r.json()).catch(() => null)
+    say(live?.ok ? ' ok   the live Minecraft arena answers' : ' --   the live Minecraft arena does not answer now. Visitors get the text match until it does')
+  }
   say(failed ? `\n${failed} checks failed.` : '\nEverything works.')
   say(c.webhook || load(HERE).webhook ? 'A webhook is set. Look for a [TEST] message there.' : 'No webhook is set, so alerts are only in breach/data/events.jsonl.')
   process.exit(failed ? 1 : 0)
@@ -287,16 +295,21 @@ const jobs = {
     rmSync(join(HERE, 'data', 'OFF'), { force: true })
     say('The decoy is on.')
   },
+  'site-code'() {
+    say(createDecoy({ ...load(HERE), folder: undefined }).siteName)
+  },
   env() {
     say(JSON.stringify(JSON.parse(readFileSync(join(HERE, 'config.json'), 'utf8'))))
   }
 }
 if (!jobs[command]) stop(`node cli.mjs <command>
-  init <project> [--site URL] [--public URL] [--proxy] [--webhook URL]   copy the decoy into a project, with its own names
-                                                          and paths. --public is the live address, to skip what Cloudflare blocks
+  init <project> [--site URL] [--public URL] [--proxy] [--webhook URL] [--text] [--research]   copy the decoy into a project, with its own names
+                                                          and paths. --public is the live address, to skip what Cloudflare blocks.
+                                                          --text plays without the MineX arena. --research see docs/privacy.md
   recipe <express|node|next|fetch|nginx|caddy|apache|docker|pages>   the exact lines to connect it
   serve [--port 8797] [--host 127.0.0.1]                  run it as its own process
   doctor --site URL                                       check a running installation
   status | off | on                                       see visitors, stop it, start it again
+  site-code                                               the code to give MineX when you want match records deleted
   env                                                     print the config for BREACH_CONFIG (it is a secret)`)
 await jobs[command]()

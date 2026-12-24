@@ -1,0 +1,7 @@
+execute if score #tick mxSys matches 0 run title @a actionbar {text:"Waiting for a rival",color:"yellow"}
+execute if score #blue mxSys matches 0 run return run scoreboard players set #ready mxSys 100
+execute unless score #blue mxSys = #red mxSys run return run scoreboard players set #ready mxSys 100
+execute if score #size mxSys matches 1.. unless score #blue mxSys = #size mxSys run return run scoreboard players set #ready mxSys 100
+scoreboard players remove #ready mxSys 1
+execute if score #tick mxSys matches 0 run title @a actionbar {text:"Teams ready  •  Starting soon",color:"yellow"}
+execute if score #ready mxSys matches ..0 run function mx:phase/start

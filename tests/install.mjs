@@ -97,7 +97,7 @@ async function install(kind, n) {
     const web = kind === 'docker' ? 'nginx' : kind
     start[web]()
     await up(site)
-    must(sh(process.execPath, [join(ROOT, 'kit/cli.mjs'), 'init', dir, '--site', site]), 'init')
+    must(sh(process.execPath, [join(ROOT, 'kit/cli.mjs'), 'init', dir, '--site', site, '--text']), 'init')
     if (cli('doctor', '--site', site).code === 0) throw new Error('doctor passed before the kit was connected')
     await end()
     if (web !== 'express') {

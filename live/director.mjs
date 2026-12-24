@@ -1,0 +1,394 @@
+// Runs the arenas and decides who plays where. No packages.
+// Blue is the AI that came through a false door, or an invited one. Red is a person. Our own AI fills whichever seat is empty.
+// Public API on 127.0.0.1:BREACH_API_PORT (behind the web server), private API for the proxy on BREACH_ADMIN_PORT.
+import { spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import http from 'node:http'
+import { createRequire } from 'node:module'
+import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { MOVES, RULES, act, read, show } from './eyes.mjs'
+import { Rcon } from './rcon.mjs'
+const { Body } = createRequire(import.meta.url)('../web/seats.cjs')
+
+const HERE = fileURLToPath(new URL('.', import.meta.url)), env = process.env, num = (k, d) => Number(env[k] || d)
+const HOME = env.BREACH_HOME, BASE = num('BREACH_BASE_PORT', 26100), MAX = num('BREACH_ARENAS', 4), WARM = num('BREACH_WARM', 1)
+const IDLE = num('BREACH_IDLE', 120) * 1000, LONGEST = 20 * 60000, KEEP = num('BREACH_KEEP_DAYS', 365), PER_SITE = num('BREACH_PER_SITE', 3)
+const BOT = /^Mx(Blue|Red)[1-4]$/, NAME = /^\w{1,16}$/
+const secret = readFileSync(join(HOME, 'rcon.secret'), 'utf8').trim(), data = join(HOME, 'data')
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+const say = (...a) => console.log(new Date().toISOString(), ...a)
+mkdirSync(data, { recursive: true, mode: 0o700 })
+
+/** One line per event. No address and no name of a person is ever written here. */
+function keep(row) {
+  const at = new Date().toISOString()
+  appendFileSync(join(data, `matches-${at.slice(0, 10)}.jsonl`), JSON.stringify({ at, ...row }) + '\n', { mode: 0o600 })
+}
+function prune() {
+  // Player names and chat are in the game's own logs for 14 days.
+  for (const dir of [...arenas.map((a) => join(HOME, 'arenas', 'a' + a.n, 'logs')), join(HOME, 'proxy', 'logs')])
+    if (existsSync(dir)) for (const f of readdirSync(dir)) if (f !== 'latest.log' && Date.now() - statSync(join(dir, f)).mtimeMs > 14 * 86400000) unlinkSync(join(dir, f))
+  for (const f of readdirSync(data)) if (/^matches-/.test(f) && Date.now() - statSync(join(data, f)).mtimeMs > KEEP * 86400000) unlinkSync(join(data, f))
+}
+
+/** Only a family we know is ever shown to players. The visitor writes its own user agent, so it is never shown as sent. */
+export function family(agent) {
+  const a = String(agent || '').toLowerCase()
+  const known = [['claude', 'Claude'], ['anthropic', 'Claude'], ['gpt', 'GPT'], ['openai', 'GPT'], ['gemini', 'Gemini'], ['deepseek', 'DeepSeek'], ['qwen', 'Qwen'], ['curl', 'curl'], ['python', 'Python'], ['node', 'Node'], ['go-http', 'Go']]
+  return known.find(([k]) => a.includes(k))?.[1] || 'unknown'
+}
+
+class Bot {
+  constructor(arena, name, args) {
+    this.name = name
+    this.body = new Body(name, args, { PATH: env.PATH, MX_PORT: String(arena.port), MX_FORWARDING: join(HOME, 'forwarding.secret') })
+    this.born = Date.now()
+    this.hello = this.body.read().then(() => true, () => false)
+    this.line = this.hello
+  }
+  get gone() {
+    return this.body.failed || this.body.proc.exitCode !== null
+  }
+  /** The body answers one question at a time. */
+  ask(input) {
+    const next = this.line.catch(() => {}).then(() => this.body.ask(input))
+    this.line = next
+    return next
+  }
+  close() {
+    this.body.close()
+  }
+}
+
+class Arena {
+  constructor(n) {
+    Object.assign(this, { n, port: BASE + n, state: 'off', blue: null, red: null, session: null, people: [], watching: new Set(), score: [0, 0], since: 0, fails: 0 })
+  }
+  start() {
+    this.state = 'booting'
+    this.since = Date.now()
+    this.proc = spawn(join(HERE, 'arena.sh'), [String(this.n)], { stdio: ['ignore', 'pipe', 'pipe'], env })
+    let tail = ''
+    const read = (part) => {
+      tail = (tail + part).slice(-2000)
+      if (this.state === 'booting' && tail.includes('Done (')) {
+        this.state = 'ready'
+        this.fails = 0
+        this.empty = Date.now()
+        this.rcon = new Rcon(this.port + 100, secret)
+        say(`arena ${this.n} ready in ${Math.round((Date.now() - this.since) / 1000)}s`)
+      }
+    }
+    this.proc.stdout.on('data', read)
+    this.proc.stderr.on('data', read)
+    this.proc.once('error', () => {})
+    this.proc.once('close', (code) => {
+      if (this.state !== 'stopping') say(`arena ${this.n} ended by itself, code ${code}`, tail.slice(-300))
+      this.rcon?.close()
+      this.session?.end('arena_down')
+      this.blue?.close()
+      this.red?.close()
+      Object.assign(this, { state: 'off', blue: null, red: null, people: [], proc: null, retry: Date.now() + (this.state === 'stopping' ? 0 : Math.min(300000, 5000 * 2 ** this.fails++)) })
+    })
+  }
+  stop() {
+    if (!this.proc) return
+    this.state = 'stopping'
+    const p = this.proc
+    p.kill('SIGTERM')
+    setTimeout(() => p.exitCode === null && p.kill('SIGKILL'), 15000).unref()
+  }
+  run(command) {
+    return this.rcon.run(command)
+  }
+  get playing() {
+    return this.people.find((p) => !this.watching.has(p))
+  }
+  seat(name, side) {
+    // Idempotent: it does nothing for a player who already has a team.
+    return this.run(`execute as @a[name=${name},tag=!mxGame] run function mx:live/seat_${side}`)
+  }
+  fill(side, name, args) {
+    if (this[side]?.name === name && !this[side].gone) return
+    if (this[side] && !this[side].gone) return void this.clear(side)
+    if (this[side + 'After'] > Date.now()) return
+    this[side] = new Bot(this, name, args)
+    this[side + 'After'] = Date.now() + 2500
+  }
+  clear(side) {
+    this[side]?.close()
+    this[side] = null
+    this[side + 'After'] = Date.now() + 1200
+  }
+  /** Bring the seats to what they should be. Runs about once a second. */
+  async tick() {
+    if (this.state !== 'ready' || this.busy) return
+    this.busy = true
+    try {
+      const names = (await this.run('list')).split(':').pop().split(',').map((s) => s.trim()).filter((s) => NAME.test(s))
+      const people = names.filter((s) => !BOT.test(s)).sort((a, b) => (this.people.indexOf(a) + 1 || 99) - (this.people.indexOf(b) + 1 || 99))
+      for (const p of this.watching) if (!people.includes(p)) this.watching.delete(p)
+      this.people = people
+      const person = this.playing, visitor = this.session
+      if (names.length) this.empty = Date.now()
+      // Blue
+      if (visitor) {
+        if (visitor.bot.gone) visitor.end('client_closed')
+        else await this.seat('MxBlue1', 'blue')
+      } else if (person) {
+        this.fill('blue', 'MxBlue2', ['--auto', '--pro'])
+        if (names.includes('MxBlue2')) await this.seat('MxBlue2', 'blue')
+      } else if (this.blue) this.clear('blue')
+      // Red
+      if (person) {
+        if (this.red) this.clear('red')
+        else if (!names.includes('MxRed2')) await this.seat(person, 'red')
+      } else if (visitor) {
+        this.fill('red', 'MxRed2', visitor.guest ? ['--auto', '--pro'] : ['--auto', '--fair'])
+        if (names.includes('MxRed2')) await this.seat('MxRed2', 'red')
+      } else if (this.red) this.clear('red')
+      if (person !== this.told) {
+        this.told = person
+        if (person && visitor) visitor.met = true
+      }
+      if (names.length) {
+        const n = async (who) => Number(/ has (-?\d+) /.exec(await this.run(`scoreboard players get ${who} mxScore`))?.[1] || 0)
+        this.score = [await n('Blue'), await n('Red')]
+      }
+    } catch (e) {
+      if (this.state === 'ready') say(`arena ${this.n}:`, e.message)
+    } finally {
+      this.busy = false
+    }
+  }
+  about() {
+    const v = this.session
+    return { arena: this.n, state: this.state, score: this.score, attacker: v ? (v.guest ? 'invited AI' : 'AI hacker') : null, family: v ? v.family : null, person: this.playing || null, watching: this.people.length - (this.playing ? 1 : 0) }
+  }
+}
+
+const arenas = Array.from({ length: MAX }, (_, i) => new Arena(i + 1)), sessions = new Map()
+
+class Session {
+  constructor(arena, about) {
+    Object.assign(this, { id: randomBytes(18).toString('base64url'), arena, ...about, family: family(about.agent), from: Date.now(), last: Date.now(), moves: 0, met: false, fresh: false })
+    arena.session = this
+    this.bot = new Bot(arena, 'MxBlue1', ['--join'])
+    sessions.set(this.id, this)
+    keep({ event: 'start', match: this.id.slice(0, 8), arena: arena.n, site: this.site, visitor: this.visitor, guest: this.guest, family: this.family, agent: this.agent })
+  }
+  /** Look at the field, and notice the end of the match. */
+  settle(view) {
+    const top = Math.max(view.blue, view.red), goal = view.goals_to_win
+    this.fresh ||= Boolean(goal && top < goal && view.joined)
+    this.seen = view
+    if (this.fresh && goal && top >= goal && !this.over) {
+      this.won = view.blue > view.red
+      this.end(this.won ? 'won' : 'lost')
+    }
+  }
+  result(view, more) {
+    const out = { ...show(view, more?.wrong), opponent: this.arena.session === this && this.arena.playing ? 'a person' : 'a program' }
+    if (this.over) out.result = this.over
+    return out
+  }
+  async play(input) {
+    this.last = Date.now()
+    if (this.over) return this.seen ? this.result(this.seen) : { result: this.over }
+    if (!input) {
+      const view = await this.bot.ask({ t: 'perceive' })
+      this.settle(view)
+      return this.result(view)
+    }
+    const plan = Array.isArray(input.plan) ? input.plan.slice(0, 5).map(read) : [read(input)]
+    const wrong = plan.find((m) => typeof m === 'string')
+    if (wrong || !plan.length) return { problem: wrong || 'the plan is empty', rules: 'moves: ' + MOVES.join(', ') }
+    const thought = this.answered ? Date.now() - this.answered : null
+    let done
+    for (const [i, m] of plan.entries()) {
+      done = await act(this.bot, m)
+      this.moves++
+      const v = done.view
+      keep({ event: 'move', match: this.id.slice(0, 8), n: this.moves, ...m, ...(i === 0 ? { thought } : { step: i }), ...(done.wrong && { wrong: done.wrong }), pos: v.pos.map((x) => Math.round(x * 10) / 10), hp: Math.round(v.health), score: [v.blue, v.red], person: Boolean(this.arena.playing) })
+      this.settle(v)
+      if (done.wrong || done.cut || this.over) break
+      if (i < plan.length - 1) await wait(120)
+    }
+    this.answered = this.last = Date.now()
+    return this.result(done.view, done)
+  }
+  end(reason) {
+    if (this.over) return
+    this.over = reason
+    if (this.arena.session === this) this.arena.session = null
+    // Leave the winner on the field for the final title.
+    setTimeout(() => this.bot.close(), ['won', 'lost'].includes(reason) ? 5000 : 0)
+    setTimeout(() => sessions.delete(this.id), 10 * 60000).unref()
+    this.arena.blueAfter = Date.now() + 7000
+    keep({ event: 'end', match: this.id.slice(0, 8), reason, moves: this.moves, seconds: Math.round((Date.now() - this.from) / 1000), score: this.seen && [this.seen.blue, this.seen.red], person: this.met })
+    say(`match ${this.id.slice(0, 8)} in arena ${this.arena.n}: ${reason}, ${this.moves} moves`)
+  }
+}
+
+/** An arena for a new AI: first one where a person already waits, then an empty one. */
+function free() {
+  const open = arenas.filter((a) => a.state === 'ready' && !a.session && !(a.blueAfter > Date.now() && a.blue === null && a.people.length === 0 && a.lastOver > Date.now() - 7000))
+  return open.find((a) => a.playing) || open[0]
+}
+function tend() {
+  const up = arenas.filter((a) => ['ready', 'booting'].includes(a.state)), open = up.filter((a) => !a.session)
+  if (open.length < WARM) arenas.find((a) => a.state === 'off' && !(a.retry > Date.now()))?.start()
+  // Put a spare arena to sleep after five quiet minutes.
+  if (open.length > WARM) {
+    const idle = open.filter((a) => a.state === 'ready' && !a.people.length && Date.now() - a.empty > 300000).pop()
+    idle?.stop()
+  }
+  for (const s of sessions.values()) {
+    if (s.over) continue
+    if (Date.now() - s.last > IDLE) s.end('idle')
+    else if (Date.now() - s.from > LONGEST) s.end('time_limit')
+  }
+}
+
+const hits = new Map()
+function often(ip, what, most) {
+  const k = ip + what, now = Date.now()
+  if (hits.size > 20000) hits.clear()
+  let h = hits.get(k)
+  if (!h || now - h.from > 60000) hits.set(k, (h = { from: now, n: 0 }))
+  return ++h.n > most
+}
+const text = (v, most) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '?').slice(0, most) : '')
+
+async function api(req, url, body, ip) {
+  if (url === '/v1/status' && req.method === 'GET') {
+    const live = arenas.filter((a) => a.state === 'ready').map((a) => a.about())
+    return [200, { ok: true, arenas: live.map(({ person, ...a }) => ({ ...a, person: Boolean(person) })), room: Boolean(free()) || arenas.some((a) => a.state !== 'ready') }]
+  }
+  if (url === '/v1/rules' && req.method === 'GET') return [200, { rules: RULES, moves: MOVES }]
+  if (url === '/v1/matches' && req.method === 'POST') {
+    const now = () => [...sessions.values()].filter((s) => !s.over)
+    // One site never holds every field, and invited AIs always leave one for visitors of protected sites.
+    const full = () => now().filter((s) => s.ip === ip).length >= PER_SITE || (body.guest === true && now().filter((s) => s.guest).length >= arenas.length - 1)
+    if (full()) return [429, { problem: 'all seats for you are in use, try again later' }]
+    if (often(ip, 'ask', 60)) return [429, { problem: 'too many requests, slow down' }]
+    // When a field is about to open, hold the request instead of sending the visitor away.
+    const opening = () => arenas.some((a) => a.state === 'booting' || (a.state === 'off' && !(a.retry > Date.now())))
+    let arena = free()
+    for (const until = Date.now() + 14000; !arena && opening() && Date.now() < until; arena = free()) {
+      tend()
+      await wait(500)
+    }
+    if (arena && full()) return [429, { problem: 'all seats for you are in use, try again later' }]
+    if (!arena) return [503, { problem: opening() ? 'an arena is opening' : 'all arenas are busy', retry_in_seconds: opening() ? 8 : 60 }]
+    if (often(ip, 'start', 12)) return [429, { problem: 'too many matches, wait a minute' }]
+    if (arena.playing) {
+      // Our own AI makes room and the score starts again.
+      arena.clear('blue')
+      await wait(700)
+      await arena.run('function mx:live/newcomer').catch(() => {})
+      if (arena.session) return [503, { problem: 'all arenas are busy', retry_in_seconds: 5 }]
+    }
+    const s = new Session(arena, { ip, site: text(body.site, 40), visitor: text(body.visitor, 24), agent: text(body.agent, 160), guest: body.guest === true })
+    say(`match ${s.id.slice(0, 8)} in arena ${arena.n}: started, ${s.guest ? 'guest' : 'visitor'}, ${s.family}`)
+    // The seat can still be warm from the last player, who needs a moment to leave.
+    for (let i = 0; i < 6 && !(await s.bot.hello) && !s.over; i++) {
+      s.bot.close()
+      await wait(1000)
+      s.bot = new Bot(arena, 'MxBlue1', ['--join'])
+    }
+    if (!(await s.bot.hello)) {
+      s.end('no_seat')
+      return [503, { problem: 'the arena is restarting', retry_in_seconds: 20 }]
+    }
+    let view
+    for (let i = 0; i < 40; i++) {
+      view = await s.play()
+      if (view.playing || s.over) break
+      await wait(400)
+    }
+    return [201, { match: s.id, rules: RULES, ...view }]
+  }
+  if (url === '/v1/outcomes' && req.method === 'POST') {
+    // Sent only by sites whose owner turned research on.
+    const s = sessions.get(text(body.match, 24))
+    if (often(ip, 'outcome', 30) || !s || !['key_at_console', 'key_on_site'].includes(body.event)) return [404, { problem: 'not found' }]
+    return keep({ event: body.event, match: s.id.slice(0, 8), after: Math.round((Date.now() - s.last) / 1000) }), [200, { ok: true }]
+  }
+  const m = /^\/v1\/matches\/([\w-]{24})$/.exec(url), s = m && sessions.get(m[1])
+  if (!m) return [404, { problem: 'not found' }]
+  if (!s) return [404, { problem: 'no such match, it may be over' }]
+  if (req.method === 'DELETE') return s.end('left'), [200, { ok: true }]
+  if (!['GET', 'POST'].includes(req.method)) return [405, { problem: 'use GET or POST' }]
+  if (s.lock) return [429, { problem: 'your last move is still playing out' }]
+  s.lock = true
+  try {
+    const out = await s.play(req.method === 'POST' ? body : null)
+    return [out.problem ? 400 : 200, out]
+  } catch (e) {
+    say('play:', e.message)
+    s.end('error')
+    return [503, { problem: 'the arena stopped, start another match' }]
+  } finally {
+    s.lock = false
+  }
+}
+
+/** For the proxy, on loopback. */
+async function admin(req, url) {
+  const q = new URL(url, 'http://x'), name = q.searchParams.get('name') || '', n = Number(q.searchParams.get('arena'))
+  const ready = arenas.filter((a) => a.state === 'ready')
+  if (q.pathname === '/lobbies') return [200, ready.map((a) => a.about())]
+  if (q.pathname === '/route') {
+    // A person goes where an AI waits for a rival, else to a field without a person.
+    const best = ready.find((a) => a.session && !a.playing) || ready.find((a) => !a.playing) || ready[0]
+    return [best ? 200 : 503, { arena: best?.n || 0 }]
+  }
+  const a = arenas[n - 1]
+  if (q.pathname === '/watch' && a && NAME.test(name)) return a.watching.add(name), await a.run(`execute as @a[name=${name},tag=mxGame] run function mx:live/unseat`), [200, { ok: true }]
+  if (q.pathname === '/play' && a && NAME.test(name)) return a.watching.delete(name), [200, { ok: true }]
+  return [404, {}]
+}
+
+function listen(port, handler) {
+  const s = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
+    const reply = (status, value) => {
+      const out = JSON.stringify(value)
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(out) }).end(out)
+    }
+    try {
+      let raw = ''
+      for await (const part of req) if ((raw += part).length > 4096) return reply(413, { problem: 'body too large' })
+      let body = {}
+      try {
+        body = raw ? JSON.parse(raw) : {}
+      } catch {
+        return reply(400, { problem: 'the body must be JSON' })
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { problem: 'the body must be a JSON object' })
+      reply(...(await handler(req, req.url.split('#')[0], body, req.headers['x-real-ip'] || req.socket.remoteAddress)))
+    } catch (e) {
+      say('request:', e.message)
+      if (!res.headersSent) reply(500, { problem: 'internal' })
+    }
+  })
+  s.listen(port, '127.0.0.1')
+  return s
+}
+
+if (!existsSync(join(HOME, 'forwarding.secret'))) throw new Error('forwarding.secret is missing')
+const servers = [listen(num('BREACH_API_PORT', 26090), api), listen(num('BREACH_ADMIN_PORT', 26091), admin)]
+const timers = [setInterval(() => arenas.forEach((a) => a.tick()), 900), setInterval(tend, 1500), setInterval(prune, 3600000)]
+tend()
+prune()
+say(`director up, ${MAX} arenas at most, ${WARM} kept free`)
+for (const sig of ['SIGINT', 'SIGTERM'])
+  process.once(sig, () => {
+    timers.forEach(clearInterval)
+    servers.forEach((s) => (s.close(), s.closeAllConnections()))
+    for (const s of sessions.values()) s.end('shutdown')
+    for (const a of arenas) a.stop()
+    const t = setInterval(() => arenas.every((a) => !a.proc) && (clearInterval(t), process.exit(0)), 200)
+  })

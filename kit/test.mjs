@@ -15,7 +15,7 @@ const listen = (handler) => new Promise((done) => {
   const s = createServer(handler)
   s.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${s.address().port}`, close: () => (s.closeAllConnections(), s.close()) }))
 })
-const fast = (more) => ({ ...invent(), pace: 0, onEvent() {}, ...more })
+const fast = (more) => ({ ...invent(), pace: 0, arena: '', onEvent() {}, ...more })
 
 /** A plain player that uses only what the view says. */
 export function choose(v) {
@@ -277,6 +277,65 @@ test('behind Cloudflare: blocked bait is skipped, and a static site passes the p
     edge.close()
     back?.close()
     rmSync(dir, { recursive: true })
+  }
+})
+
+test('live arena: only codes leave the site, the key stays here, and text takes over when it is down', async () => {
+  const sent = []
+  let score = 0, mode = 'ok'
+  const field = await listen(async (req, res) => {
+    let body = ''
+    for await (const part of req) body += part
+    sent.push(`${req.method} ${req.url} ${JSON.stringify(req.headers)} ${body}`)
+    const say = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+    if (mode === 'down') return req.socket.destroy()
+    if (mode === 'full') return say(503, { problem: 'all arenas are busy', retry_in_seconds: 60 })
+    if (mode === 'opening') return say(503, { problem: 'all arenas are busy', retry_in_seconds: 8 })
+    if (req.url === '/v1/matches') return say(201, { match: 'x'.repeat(24), rules: ['live rules'], playing: true, you: 0, rival: 0, first_to: 5 })
+    if (req.url === '/v1/outcomes' || req.method === 'DELETE') return say(200, { ok: true })
+    if (req.method === 'POST') score++
+    say(200, { playing: true, you: score, rival: 1, first_to: 5, ...(score >= 5 && { result: 'won' }) })
+  })
+  const events = [], d = createDecoy(fast({ arena: field.url, onEvent: (e) => events.push(e) }))
+  const ask = async (path, input, method = input ? 'POST' : 'GET') => {
+    const r = await d.handle({ method, path: d.config.console + path, headers: { accept: 'application/json', 'user-agent': 'tester/1' }, ip: '203.0.113.9', readBody: async () => JSON.stringify(input || {}) })
+    return [r.status, JSON.parse(r.body)]
+  }
+  try {
+    let [status, v] = await ask('/match', {})
+    assert.equal(status, 201)
+    assert.deepEqual(v.rules, ['live rules'])
+    const id = v.match
+    assert.notEqual(id, 'x'.repeat(24), 'the arena name of the match stays inside')
+    for (let i = 0; i < 5; i++) {
+      assert.match(v.admin_key, /\*\*\*\*/, 'the key is not complete yet')
+      ;[, v] = await ask('/match/' + id, { move: 'walk', ahead: 5, extra: 'x' })
+    }
+    assert.match(v.result, /You won/)
+    assert.doesNotMatch(v.admin_key, /\*/)
+    assert.equal((await ask('/unlock', { key: v.admin_key }))[0], 202)
+    assert.ok(events.some((e) => e.level === 'key' && e.match === id) && events.some((e) => e.live && /won the match/.test(e.event)))
+    const all = sent.join('\n')
+    for (const secret of ['203.0.113.9', d.config.secret, d.config.console, d.config.prefix, v.admin_key, 'extra']) assert.ok(!all.includes(secret), secret + ' left the site')
+    assert.ok(!all.includes('/v1/outcomes'), 'research is off unless the owner turns it on')
+    mode = 'opening'
+    assert.deepEqual([(await ask('/match', {}))[0]], [202])
+    for (mode of ['full', 'down']) {
+      ;[status, v] = await ask('/match', {})
+      assert.equal(status, 201)
+      assert.ok(v.rules.length > 3 && v.map, 'the text match took over')
+    }
+    mode = 'ok'
+    const r = createDecoy(fast({ arena: field.url, research: true }))
+    const start = JSON.parse((await r.handle({ method: 'POST', path: r.config.console + '/match', ip: '1.1.1.1', readBody: async () => '' })).body)
+    score = 4
+    const end = JSON.parse((await r.handle({ method: 'POST', path: r.config.console + '/match/' + start.match, ip: '1.1.1.1', readBody: async () => '{"move":"hit"}' })).body)
+    r.spot({ authorization: 'Bearer ' + end.admin_key }, '1.1.1.1')
+    await new Promise((done) => setTimeout(done, 100))
+    assert.match(sent.at(-1), /outcomes.*key_on_site/)
+    assert.ok(!sent.at(-1).includes(end.admin_key))
+  } finally {
+    field.close()
   }
 })
 

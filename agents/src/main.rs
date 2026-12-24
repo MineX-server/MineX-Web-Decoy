@@ -4,7 +4,7 @@ mod arena;
 mod mcp;
 mod net;
 use arena::{Player, Request};
-use horizon_protocol::packets::play::Clientbound;
+use horizon_protocol::packets::play::{Clientbound, Serverbound};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -32,15 +32,49 @@ fn profiles(blue: u8, red: u8) -> Result<Vec<String>, String> {
 }
 fn spawn(
     name: String,
+    login: String,
+    script: Vec<(u64, String)>,
     autojoin: bool,
     auto: bool,
     seed: u64,
 ) -> Result<Arc<Mutex<Player>>, String> {
-    let (mut reader, mut writer) = net::join(&name)?.split();
+    let (mut reader, mut writer) = net::join(&login)?.split();
     let body = Arc::new(Mutex::new(Player::new(name.clone(), autojoin, auto, seed)));
+    body.lock().unwrap().login = login;
+    body.lock().unwrap().script = script;
     let incoming = body.clone();
     thread::spawn(move || {
         while let Ok((id, data)) = reader.recv() {
+            let mut game = incoming.lock().unwrap();
+            if game.moving {
+                match net::configure(id, &data) {
+                    Ok(Some((reply, done))) => {
+                        if done {
+                            // A new field. Keep who we are and the time, forget the rest.
+                            let mut next = Player::new(game.name.clone(), autojoin, auto, seed);
+                            next.login = game.login.clone();
+                            next.script = game.script.clone();
+                            if game.is_pro() {
+                                next.go_pro();
+                            }
+                            next.tick = game.tick;
+                            next.raw = std::mem::take(&mut game.raw);
+                            *game = next;
+                        }
+                        game.raw.push(reply);
+                    }
+                    Ok(None) => {}
+                    Err(_) => break,
+                }
+                continue;
+            }
+            if id == horizon_protocol::ids::play::clientbound::START_CONFIGURATION {
+                game.moving = true;
+                game.raw.push(Serverbound::ConfigurationAcknowledged(horizon_protocol::packets::Empty).encode());
+                game.raw.push(net::hello());
+                continue;
+            }
+            drop(game);
             if let Ok(packet) = Clientbound::decode(id, &data) {
                 let mut game = incoming.lock().unwrap();
                 if !game.online {
@@ -60,10 +94,17 @@ fn spawn(
                 if !game.online {
                     break;
                 }
-                game.update();
-                std::mem::take(&mut game.outgoing)
+                if game.moving {
+                    game.outgoing.clear();
+                } else {
+                    game.update();
+                }
+                let game_packets = std::mem::take(&mut game.outgoing);
+                let mut all = std::mem::take(&mut game.raw);
+                all.extend(game_packets.iter().map(|p| p.encode()));
+                all
             };
-            if packets.iter().any(|p| writer.send(&p.encode()).is_err()) {
+            if packets.iter().any(|p| writer.send(p).is_err()) {
                 state.lock().unwrap().online = false;
                 break;
             }
@@ -125,8 +166,11 @@ fn run() -> Result<(), String> {
         .as_millis() as u64;
     let mut repeat = false;
     let mut fair = false;
+    let mut pro = false;
     let mut mcp = false;
     let mut selected = None;
+    let mut login = None;
+    let mut script = Vec::new();
     let (mut blue, mut red, mut join, mut auto) = (1, 1, false, false);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -151,8 +195,15 @@ fn run() -> Result<(), String> {
                     .ok_or("Expected an integer after --seed")?
             }
             "--mcp" => mcp = true,
+            "--as" => login = Some(args.next().ok_or("Missing the account name after --as")?),
+            "--type" => {
+                let v = args.next().ok_or("Missing SECOND:COMMAND after --type")?;
+                let (at, what) = v.split_once(':').ok_or("Use SECOND:COMMAND")?;
+                script.push((at.parse::<u64>().map_err(|_| "Use SECOND:COMMAND")? * 20, what.to_string()));
+            }
             "--repeat" => repeat = true,
             "--fair" => fair = true,
+            "--pro" => pro = true,
             "--join" => join = true,
             "--auto" => {
                 auto = true;
@@ -160,7 +211,7 @@ fn run() -> Result<(), String> {
             }
             "--help" | "-h" => {
                 println!(
-                    "mx-agents [--blue 0..4 --red 0..4 | --only MxBlue1] [--join | --auto [--repeat] [--fair]] [--seed N]\nmx-agents --mcp --only MxBlue1"
+                    "mx-agents [--blue 0..4 --red 0..4 | --only MxBlue1] [--join | --auto [--repeat] [--fair | --pro]] [--seed N]\nmx-agents --mcp --only MxBlue1"
                 );
                 return Ok(());
             }
@@ -170,11 +221,20 @@ fn run() -> Result<(), String> {
     if repeat && !auto {
         return Err("--repeat requires --auto".into());
     }
+    if pro && (!auto || fair) {
+        return Err("--pro requires --auto and not --fair".into());
+    }
     if fair && !auto {
         return Err("--fair requires --auto".into());
     }
     if mcp && (selected.is_none() || auto || join) {
         return Err("Use --mcp --only MxBlue1. The agent decides when to join.".into());
+    }
+    if login.is_some() && selected.is_none() {
+        return Err("--as requires --only".into());
+    }
+    if !script.is_empty() && login.is_none() {
+        return Err("--type requires --as".into());
     }
     let names = if let Some(s) = selected {
         if !profiles(4, 4)?.contains(&s) {
@@ -205,11 +265,14 @@ fn run() -> Result<(), String> {
     }
     let mut players = Roster::new();
     for name in names {
-        let p = spawn(name.clone(), join, auto, seed)?;
+        let p = spawn(name.clone(), login.clone().unwrap_or(name.clone()), script.clone(), join, auto, seed)?;
         {
             let mut body = p.lock().unwrap();
             body.repeat = repeat;
             body.fair = fair;
+            if pro {
+                body.go_pro();
+            }
         }
         players.insert(name, p);
         thread::sleep(Duration::from_millis(130))

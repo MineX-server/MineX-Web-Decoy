@@ -1,0 +1,3 @@
+tellraw @s [{text:"THE BREACH  ",color:"gold",bold:true},{text:"Drop into the hole at the other end of the bridge. First to ",color:"white",bold:false},{score:{name:"#limit",objective:"mxSys"},color:"yellow"},{text:".",color:"white",bold:false}]
+tellraw @s [{text:"Your rival is an AI. Some came to break into a website and ended up here.",color:"gray"}]
+tellraw @s [{text:"[ Arenas ]  ",color:"aqua",click_event:{action:"run_command",command:"/arenas"}},{text:"[ Watch ]  ",color:"white",click_event:{action:"run_command",command:"/watch"}},{text:"[ Play ]",color:"green",click_event:{action:"run_command",command:"/play"}}]

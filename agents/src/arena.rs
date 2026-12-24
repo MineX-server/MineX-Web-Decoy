@@ -201,6 +201,13 @@ const SIDES: [(i32, usize, f64); 6] = [
 ];
 pub struct Player {
     pub name: String,
+    /// The account name, when it differs from the seat. Tests use it to come in like a person.
+    pub login: String,
+    /// Commands a simulated person types, each at its own tick. Tests only, and it prints the chat it gets.
+    pub script: Vec<(u64, String)>,
+    /// Moving to another field behind the same door. Nothing but these answers may be sent meanwhile.
+    pub moving: bool,
+    pub raw: Vec<Vec<u8>>,
     pub online: bool,
     pub tick: u64,
     map: Map,
@@ -258,13 +265,56 @@ pub struct Player {
     news: std::collections::VecDeque<(u64, String)>,
     /// A rival for a player that needs seconds for each decision. See `Pace`.
     pub fair: bool,
+    /// The house player: a complete one versus one style. See `play_pro`.
+    pro: bool,
+    plan: Plan,
     near: Option<u64>,
     rest: u64,
     /// Health of the rivals in sight, as the server shows it to every player.
     vitals: HashMap<i32, f32>,
+    /// The last health seen of each rival, kept when it is out of sight.
+    lives: HashMap<String, f32>,
+    /// How often the rival went down since the last goal.
+    downs: i32,
+    /// Arrows of the house player since it last went in.
+    volley: u8,
     fallen: std::collections::HashSet<i32>,
 }
 /// Timing of the fair rival, in ticks. It gets quicker with every goal it concedes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Plan {
+    Rest,
+    Run,
+    /// Block the bridge: stay just in front of the rival, strike, and step back when it pushes.
+    Press,
+    /// Stand off and shoot at a rival that stays at its post.
+    Snipe,
+    /// Circle it on open ground.
+    Duel,
+    Hold,
+    Dodge,
+    Chase,
+}
+/// What the house player wants, from the point of view of its own run. Its start is at -34 and the rival's goal at 43.
+fn choose(me: f64, rival: Option<(f64, f64, f32)>, health: f32, ammo: bool) -> Plan {
+    let Some((him, far, its)) = rival else {
+        return Plan::Run;
+    };
+    if him < me - 1.5 {
+        // It got past. Race it only when we are clearly nearer to the hole than it is, otherwise stop it.
+        return if 43. - me + 2. < him + 43. { Plan::Run } else { Plan::Chase };
+    }
+    if me > 20.5 {
+        // On its island. Fight while we are the stronger one, or slip by when the way is open.
+        return if far < 5. && health >= its && me < 36. { Plan::Duel } else { Plan::Run };
+    }
+    if me < -20.5 {
+        // At home. Let it come over the narrow bridge and meet it with arrows from the side.
+        return if him > 21. && ammo { Plan::Run } else if far < 5. { Plan::Hold } else { Plan::Dodge };
+    }
+    // Health never comes back during a life, so there is nothing to gain from hiding.
+    if far < 6. { Plan::Press } else { Plan::Run }
+}
 struct Pace {
     /// How long somebody has to be within reach before the first strike.
     windup: u64,
@@ -277,13 +327,14 @@ struct Pace {
 }
 impl Pace {
     fn after(conceded: i32) -> Self {
-        let n = conceded.clamp(0, 4) as u64;
+        // Below zero it gives a visitor that keeps dying without a goal more room.
+        let n = conceded.clamp(-4, 4) as i64;
         Self {
-            windup: 24 - 3 * n,
-            strike: 64 - 8 * n,
-            shoot: 180 - 15 * n,
-            switch: 40 - 5 * n,
-            rest: 160 - 20 * n,
+            windup: (24 - 3 * n) as u64,
+            strike: (64 - 8 * n) as u64,
+            shoot: (180 - 25 * n.min(0) - 15 * n.max(0)) as u64,
+            switch: (40 - 5 * n) as u64,
+            rest: (160 - 20 * n) as u64,
         }
     }
 }
@@ -341,6 +392,10 @@ impl Player {
             role,
             last_attack: 0,
             last_action: 0,
+            login: name.clone(),
+            script: Vec::new(),
+            moving: false,
+            raw: Vec::new(),
             name,
             online: true,
             tick: 0,
@@ -368,14 +423,19 @@ impl Player {
             stuck: 0,
             news: Default::default(),
             fair: false,
+            pro: false,
+            plan: Plan::Rest,
             near: None,
             rest: 0,
             vitals: HashMap::new(),
+            volley: 0,
+            downs: 0,
+            lives: HashMap::new(),
             fallen: Default::default(),
         }
     }
     fn pace(&self) -> Option<Pace> {
-        self.fair.then(|| Pace::after(self.goals[usize::from(self.end() > 0.)]))
+        self.fair.then(|| Pace::after(self.goals[usize::from(self.end() > 0.)] - self.downs.min(4)))
     }
     fn variation(&self, slot: u64) -> u64 {
         // Vary practice bot timing independently of the rules enforced by the server.
@@ -450,7 +510,7 @@ impl Player {
         let y = (self.pos[1] + 0.01).floor() as i32;
         let rivals: Vec<_> = self
             .visible(32.)
-            .map(|(id, n, p, far)| (n.clone(), p, far, self.vitals.get(&id).map(|h| h.round())))
+            .map(|(id, n, p, far)| (n.clone(), p, far, self.vitals.get(&id).map(|h| h.ceil())))
             .collect();
         let at = |x: i32, z: i32| rivals.iter().any(|(_, p, ..)| cell(*p)[0] == x && cell(*p)[2] == z);
         let map: Vec<String> = (-3..=14)
@@ -551,6 +611,9 @@ impl Player {
                     _ => return,
                 };
                 if a.score > self.goals[team] {
+                    self.downs = 0;
+                    // A goal gives everybody full health.
+                    self.lives.clear();
                     let mine = (team == 0) == (self.end() > 0.);
                     self.note(format!("{} scored", if mine { "your team" } else { "the rival" }));
                 }
@@ -559,7 +622,12 @@ impl Player {
             C::SetActionBarText(a) => {
                 self.bar = horizon_protocol::text::plain(&a.text, &Default::default());
             }
-            C::SystemChat(a) if a.overlay => {
+            C::SystemChat(a) if !a.overlay => {
+                if !self.script.is_empty() {
+                    eprintln!("[chat] {}", horizon_protocol::text::plain(&a.content, &Default::default()));
+                }
+            }
+            C::SystemChat(a) => {
                 self.bar = horizon_protocol::text::plain(&a.content, &Default::default());
             }
             C::PlayerInfoUpdate(u) => {
@@ -573,7 +641,7 @@ impl Player {
                 let added = matches!(t.method, 0 | 3);
                 let rival = t.name == if self.end() > 0. { "mxRed" } else { "mxBlue" };
                 for name in t.players {
-                    if name == self.name {
+                    if name == self.login {
                         if !added && self.joined && self.repeat && self.auto {
                             self.auto_join = true;
                             self.join_after = self.tick + 45;
@@ -687,7 +755,7 @@ impl Player {
                 if a.health <= 0. && self.last_health > 0. {
                     self.note("you were killed and go back to your start".into());
                 } else if a.health + 0.4 < self.last_health {
-                    self.note(format!("you were hit, health {}", a.health.round()));
+                    self.note(format!("you were hit, health {}", a.health.ceil()));
                 }
                 if a.health <= 0. && self.last_health > 0. {
                     self.deaths += 1;
@@ -715,11 +783,15 @@ impl Player {
                     _ => None,
                 });
                 if let Some(now) = health {
-                    let before = self.vitals.insert(a.id, now).unwrap_or(20.);
-                    if now <= 0. && before > 0. {
-                        self.note("the rival is down and starts again at its own end".into());
+                    self.vitals.insert(a.id, now);
+                    let name = self.enemies[&a.id].0.clone();
+                    let before = self.lives.insert(name, now).unwrap_or(20.);
+                    // Nobody heals during a life. More health than before means a new life, also when the fall itself was out of sight.
+                    if before > 0. && (now <= 0. || now > before + 2.) {
+                        self.downs += 1;
+                        self.note("the rival went down and starts again at its own end. The way is open, go for the goal now".into());
                     } else if now + 0.4 < before {
-                        self.note(format!("the rival was hit, its health is {}", now.round()));
+                        self.note(format!("the rival was hit, its health is {}", now.ceil()));
                     }
                 }
             }
@@ -1148,7 +1220,7 @@ impl Player {
     pub fn update(&mut self) {
         self.tick += 1;
         self.watch_falls();
-        self.budget = (self.budget + 0.05).min(3.);
+        self.budget = (self.budget + if self.pro { 0.085 } else { 0.05 }).min(3.);
         self.cooldown = self.cooldown.saturating_sub(1);
         if !self.ready {
             return;
@@ -1204,13 +1276,18 @@ impl Player {
         if self.in_world() && self.armed && self.last_health > 0. {
             self.walk();
         }
+        if let Some(i) = self.script.iter().position(|(t, _)| *t == self.tick) {
+            let command = self.script[i].1.clone();
+            eprintln!("[typed] /{command}");
+            self.outgoing.push(S::ChatCommand(p::ChatCommand { command }));
+        }
         self.outgoing.push(S::ClientTickEnd(Empty));
     }
     fn run_to_goal(&mut self) {
         self.route.clear();
         let dir = self.end().signum();
         let progress = dir * (self.pos[0] - 0.5);
-        let lane = if self.auto {
+        let lane = if self.auto && !self.pro {
             if self.variation(1).is_multiple_of(2) {
                 -3.5
             } else {
@@ -1235,7 +1312,128 @@ impl Player {
         self.route.push_back([self.end(), 0.5]);
         self.destination = self.route.pop_front();
     }
+    pub fn is_pro(&self) -> bool {
+        self.pro
+    }
+    pub fn go_pro(&mut self) {
+        self.pro = true;
+        self.role = 1;
+    }
+    /// Strikes, arrows, sidesteps, retreats and races. It sees what a player at its place sees.
+    fn play_pro(&mut self) {
+        let id = format!("pro-{}", self.tick);
+        let dir = self.end().signum();
+        let me = (self.pos[0] - 0.5) * dir;
+        let target = self
+            .visible(30.)
+            .min_by(|a, b| a.3.total_cmp(&b.3))
+            .map(|(id, _, p, d)| (p, d, self.vitals.get(&id).copied().unwrap_or(20.)));
+        // Never faster than a person, and it goes easier on a rival who is behind.
+        let mine = usize::from(dir < 0.);
+        let lead = (self.goals[mine] - self.goals[1 - mine]).clamp(0, 4) as u64;
+        self.near = match target {
+            Some((_, d, _)) if d < 2.9 => self.near.or(Some(self.tick)),
+            _ => None,
+        };
+        if self.near.is_some_and(|t| self.tick >= t + 4 + 3 * lead)
+            && self.cooldown == 0
+            && self.tick > self.last_attack + 12 + 3 * lead
+            && self.intent(&id, Kind::Hit, None, None).is_ok()
+        {
+            self.last_attack = self.tick;
+            return;
+        }
+        let him = target.map(|(p, d, h)| ((p[0] - 0.5) * dir, d, h));
+        if let Some((_, d, _)) = him
+            && self.ammo
+            && d > 5.5
+            && d < 21.
+            && self.cooldown == 0
+            && self.tick > self.last_action + 74 + 12 * lead + self.variation(6) % 24
+            && !(me > 20.5 && him.is_some_and(|(h, ..)| h < me))
+            && self.intent(&id, Kind::Shoot, None, None).is_ok()
+        {
+            self.last_action = self.tick;
+            self.volley += 1;
+            return;
+        }
+        let plan = choose(me, him, self.last_health, self.ammo);
+        // Three arrows from afar for a rival that waits at its post, then go in. A new life of the rival starts the count again.
+        let posted = him.is_some_and(|(h, d, _)| h > 21. && d > 17.8 && d < 21.) && me.abs() < 20.;
+        if him.is_some_and(|(_, _, h)| h > 19.) && self.volley > 2 && self.tick > self.last_action + 160 {
+            self.volley = 0;
+        }
+        let plan = if posted && self.volley < 3 && plan == Plan::Run { Plan::Snipe } else { plan };
+        let changed = plan != self.plan;
+        self.plan = plan;
+        let wide = me.abs() > 21.5;
+        match plan {
+            Plan::Rest => {}
+            Plan::Run => {
+                if changed || self.destination.is_none() {
+                    // Pass the wall on the side the rival is not on.
+                    let side = target.map_or(self.variation(1).is_multiple_of(2), |(p, ..)| p[2] > 0.5);
+                    self.lane = if side { -3.5 } else { 4.5 };
+                    self.pivot = 0.;
+                    self.run_to_goal();
+                }
+                if him.is_some_and(|(h, d, _)| h > me && d > 2.9 && d < 4.4) && self.tick % 8 == 0 {
+                    self.jump = true;
+                }
+            }
+            Plan::Chase => {
+                if let Some((p, ..)) = target {
+                    self.route.clear();
+                    let z = if (p[0] - 0.5).abs() < 21. { 0.5 } else { p[2].clamp(-6.5, 7.5) };
+                    // Line up with the bridge before stepping on it.
+                    self.destination = Some(if wide && z == 0.5 && (self.pos[2] - 0.5).abs() > 0.3 {
+                        [self.pos[0], 0.5]
+                    } else {
+                        [p[0], z]
+                    });
+                }
+            }
+            Plan::Press => {
+                if let Some((h, _, _)) = him {
+                    self.route.clear();
+                    self.destination = Some([0.5 + dir * (h - 2.3).max(-23.), 0.5]);
+                }
+            }
+            Plan::Snipe => {
+                self.route.clear();
+                self.destination = None;
+            }
+            Plan::Duel => {
+                if let Some((p, ..)) = target {
+                    self.route.clear();
+                    let turn = self.tick as f64 / 9.;
+                    let x = 0.5 + dir * ((p[0] - 0.5) * dir - 2.2 * turn.cos().abs()).clamp(21.5, 34.);
+                    self.destination = Some([x, (p[2] + 2.2 * turn.sin()).clamp(-5.5, 6.5)]);
+                }
+            }
+            Plan::Hold => {
+                if let Some((p, ..)) = target {
+                    self.route.clear();
+                    // Circle a step to one side, then the other, always within reach of the end of the bridge.
+                    let step = if (self.tick / 16).is_multiple_of(2) { 1.3 } else { -1.3 };
+                    let x = 0.5 + dir * ((p[0] - 0.5) * dir - 2.1).clamp(-31., -22.);
+                    self.destination = Some([x, (p[2] + step).clamp(-4.5, 5.5)]);
+                }
+            }
+            Plan::Dodge => {
+                if changed || self.destination.is_none() {
+                    self.route.clear();
+                    let k = self.tick / 7 + self.style;
+                    let z = 0.5 + (1.2 + (k % 3) as f64) * if (k / 3).is_multiple_of(2) { 1. } else { -1. };
+                    self.destination = Some([0.5 - dir * (25. + (k % 4) as f64), z]);
+                }
+            }
+        }
+    }
     fn play(&mut self) {
+        if self.pro {
+            return self.play_pro();
+        }
         if self.tick < self.rest {
             return;
         }
@@ -1489,13 +1687,25 @@ impl Player {
 mod tests {
     use super::*;
     #[test]
+    fn house_player_picks_a_sensible_plan() {
+        assert_eq!(choose(-30., None, 20., true), Plan::Run);
+        assert_eq!(choose(0., Some((8., 8., 20.)), 20., true), Plan::Run);
+        assert_eq!(choose(0., Some((4., 4., 20.)), 20., true), Plan::Press, "nobody walks past us on the bridge");
+        assert_eq!(choose(-28., Some((-24., 4., 20.)), 20., true), Plan::Hold, "the rival reached the island");
+        assert_eq!(choose(-28., Some((0., 28., 20.)), 20., false), Plan::Dodge);
+        assert_eq!(choose(5., Some((-10., 15., 20.)), 20., true), Plan::Chase, "it is nearer to our hole");
+        assert_eq!(choose(30., Some((-2., 32., 20.)), 20., true), Plan::Run, "we are nearer to its hole");
+        assert_eq!(choose(27., Some((30., 3., 9.)), 15., true), Plan::Duel, "we are the stronger one");
+        assert_eq!(choose(27., Some((30., 3., 20.)), 6., true), Plan::Run, "too hurt to fight");
+    }
+    #[test]
     fn fair_rival_gets_quicker_but_never_instant() {
         let mut rival = Player::new("MxRed2".into(), false, true, 7);
         assert!(rival.pace().is_none());
         rival.fair = true;
         rival.goals = [0, 4];
         assert_eq!(rival.pace().unwrap().strike, 64, "its own goals do not count");
-        for n in 0..4 {
+        for n in -4..4 {
             let (a, b) = (Pace::after(n), Pace::after(n + 1));
             assert!(b.windup < a.windup && b.strike < a.strike && b.shoot < a.shoot && b.rest < a.rest);
         }

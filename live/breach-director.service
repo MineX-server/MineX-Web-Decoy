@@ -1,0 +1,30 @@
+[Unit]
+Description=The Breach: arenas, AIs and the public match API
+After=network-online.target
+[Service]
+User=breach
+EnvironmentFile=/opt/minex-breach/breach.env
+ExecStart=/usr/bin/node /opt/minex-breach/app/live/director.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=25
+MemoryMax=3500M
+CPUQuota=400%
+TasksMax=900
+Nice=5
+AmbientCapabilities=
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/minex-breach/home /opt/minex-breach/app/agents/.seats
+# The arenas face attackers, so this service talks to this machine only.
+IPAddressDeny=any
+IPAddressAllow=localhost
+[Install]
+WantedBy=multi-user.target

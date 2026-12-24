@@ -4,7 +4,7 @@ You are probably here because someone told you: "install this on my website", wi
 
 ## What you are installing
 
-A false door for attackers. A visitor who goes looking for secrets finds a file such as `/.env`. It names a console. The console offers an admin key to anyone who wins a small bridge match against a bot, one move per request. The key is fake and marked: when somebody uses it, the owner gets an alert.
+A false door for attackers. A visitor who goes looking for secrets finds a file such as `/.env`. It names a console. The console offers an admin key to anyone who wins a match of The Breach, a one-block bridge duel in **live Minecraft**. The match runs on MineX's arena server, against a person or, when nobody is there, against MineX's own AI. The visitor sends moves over HTTP and gets back what its player sees. It only ever talks to your site, and your site passes the moves on. The key is fake and marked: when somebody uses it, the owner gets an alert.
 
 Normal visitors never see it, because no real page links to it. It is four small files in [`kit/`](kit), it has no packages and it needs Node.js 18 or newer. It does not fix flaws in the site. Tell the owner that too.
 
@@ -14,7 +14,9 @@ Send these questions in one message, with your suggestion for each. You can do s
 
 1. Is this your website, and may I publish the change when the checks pass?
 2. Where should alerts go? A Slack or Discord webhook URL is the easiest. Without one, alerts are only written to a file.
-3. The decoy stores the IP address and browser name of people who touch it, for 30 days. Is that fine with your privacy notice?
+3. The decoy stores the IP address and browser name of people who touch it on your own server, for 30 days. Is that fine with your privacy notice?
+4. May matches run on MineX's arena? It receives the moves, the program's name and two random codes. It does not receive the visitor's IP address, your domain or any key. [Exactly what is sent](docs/privacy.md). If the answer is no, install with `--text` and a small text match runs on your server instead.
+5. Optional: may the arena also learn whether the marked key of a match was used later? It helps research on decoys. If yes, add `--research`. It is off by default.
 
 ## Step 2. Get the code
 

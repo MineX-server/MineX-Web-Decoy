@@ -66,11 +66,9 @@ function compact(view) {
 }
 
 class Body {
-  constructor(name) {
-    this.proc = spawn(join(__dirname, '../agents/mx-agents'), ['--only', name, '--join'], {
-      stdio: ['pipe', 'pipe', 'ignore'],
-      env: { PATH: process.env.PATH, ...(process.env.MX_PORT && { MX_PORT: process.env.MX_PORT }) }
-    })
+  constructor(name, args = ['--join'], env = process.env) {
+    const pass = Object.fromEntries(['PATH', 'MX_PORT', 'MX_FORWARDING', 'MX_SEATS'].filter((k) => env[k]).map((k) => [k, env[k]]))
+    this.proc = spawn(join(__dirname, '../agents/mx-agents'), ['--only', name, ...args], { stdio: ['pipe', 'pipe', 'ignore'], env: pass })
     this.proc.once('error', () => {
       this.failed = true
     })
@@ -201,4 +199,4 @@ class Seats {
     this.tickets.clear()
   }
 }
-module.exports = { Seats, valid, compact, fail }
+module.exports = { Seats, Body, valid, compact, fail }

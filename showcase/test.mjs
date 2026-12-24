@@ -69,3 +69,16 @@ test('the numbers survive a restart', async () => {
   assert.equal((await now()).feed.find((f) => f.text === 'read the rules').n, n, 'a visitor keeps the number')
   assert.deepEqual([after.reads, after.path, after.vaults, after.matches], [before.reads, before.path, before.vaults, before.matches])
 })
+test('the film goes out in pieces, and the 3D parts are there', async () => {
+  const get = (path, range) => fetch(`http://127.0.0.1:${port}${path}`, { headers: { 'x-forwarded-for': '203.0.113.7', 'user-agent': 'Mozilla/5.0', ...(range && { range }) } })
+  const whole = await get('/film.mp4'), size = (await whole.arrayBuffer()).byteLength
+  assert.equal(whole.status, 200)
+  const piece = await get('/film.mp4', 'bytes=0-1')
+  assert.equal(piece.status, 206)
+  assert.equal(piece.headers.get('content-range'), `bytes 0-1/${size}`)
+  assert.equal((await piece.arrayBuffer()).byteLength, 2)
+  assert.equal((await (await get('/film.mp4', 'bytes=-5')).arrayBuffer()).byteLength, 5)
+  assert.equal((await get('/film.mp4', `bytes=${size}-`)).status, 416)
+  for (const f of ['/film-s.mp4', '/film.webp', '/map.txt', '/skin-minexai.png']) assert.equal((await get(f)).status, 200, f)
+  assert.match((await get('/arena.js')).headers.get('content-type'), /javascript/)
+})

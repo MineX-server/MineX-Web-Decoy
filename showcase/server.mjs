@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url)), env = process.env
 const PORT = Number(env.PORT || 8790), DATA = env.DATA || join(HERE, 'data'), KIT = env.KIT || join(HERE, 'breach')
-const DAY_MB = Number(env.DAY_MB || 600)
+const DAY_MB = Number(env.DAY_MB || 1500)
 const { createDecoy, load } = await import(join(KIT, 'decoy.mjs'))
 mkdirSync(DATA, { recursive: true, mode: 0o700 })
 
@@ -127,8 +127,8 @@ function watch(answer, id, person) {
   const score = v.score ? [v.score.you, v.score.rival] : [v.you || 0, typeof v.rival === 'number' ? v.rival : 0]
   if (v.goal && typeof v.goal.ahead === 'number') {
     const p = (m.full - v.goal.ahead) * (78 / m.full)
-    m.now = { t: now - m.from, p: Math.round(p * 10) / 10, s: Math.round((v.goal.right || 0) * -10) / 10, hp: Math.ceil(v.health ?? 20), r: r ? Math.round((p + r.ahead) * 10) / 10 : null, rhp: r ? Math.ceil(r.health ?? 20) : null, score }
-    if (m.frames.length < 700) m.frames.push([m.now.t, m.now.p, m.now.s, m.now.hp, m.now.r, m.now.rhp, ...score])
+    m.now = { t: now - m.from, p: Math.round(p * 10) / 10, s: Math.round((v.goal.right || 0) * -10) / 10, hp: Math.ceil(v.health ?? 20), r: r ? Math.round((p + r.ahead) * 10) / 10 : null, rhp: r ? Math.ceil(r.health ?? 20) : null, rs: r ? Math.round(((v.goal.right || 0) * -1 + (r.right || 0)) * 10) / 10 : null, score }
+    if (m.frames.length < 700) m.frames.push([m.now.t, m.now.p, m.now.s, m.now.hp, m.now.r, m.now.rhp, ...score, m.now.rs])
   }
   m.person = v.opponent === 'a person'
   if (v.result) finish(m)
@@ -144,18 +144,18 @@ setInterval(() => {
 }, 5000).unref()
 
 // ---------------------------------------------------------------- the pages
-const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' }
+const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', js: 'text/javascript; charset=utf-8', mp4: 'video/mp4' }
 const pages = {}
 const page = (path, file, change = (x) => x) => {
   const type = TYPES[file.split('.').pop()], raw = readFileSync(join(HERE, 'public', file)), small = /text/.test(type)
   const body = small ? Buffer.from(change(raw.toString())) : raw
-  pages[path] = { type, body, zip: small ? gzipSync(body) : null, keep: small ? 'no-cache' : 'public, max-age=604800' }
+  pages[path] = { type, body, film: type.startsWith('video/'), zip: small ? gzipSync(body) : null, keep: small ? 'no-cache' : 'public, max-age=604800' }
 }
 page('/', 'index.html', (t) => t.replaceAll('@SITE@', (env.SITE || '').replace(/[^\w:/.-]/g, '')))
 page('/rules.txt', 'rules.txt')
 page('/.well-known/security.txt', 'rules.txt')
 page('/robots.txt', 'robots.txt', (t) => t.replace('@CONSOLE@', config.console))
-for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'front.webp', 'fighters.webp', 'sunset.webp', 'share.jpg']) page('/' + f, f)
+for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
 const small = (n) => Object.keys(n).length
@@ -196,7 +196,7 @@ function read(req) {
     req.on('error', () => done(null))
   })
 }
-const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
+const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
 
 const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, maxHeaderSize: 8192 }, async (req, res) => {
   const reply = (status, type, body, extra) => {
@@ -205,6 +205,13 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, 
     res.end(req.method === 'HEAD' ? undefined : body)
   }
   const send = (p) => {
+    // Films go out in pieces, as Safari asks for them. They stop before the day's limit does, so the challenge stays open.
+    if (p.film) {
+      if (sent > DAY_MB * 1048576 * 0.7) return res.writeHead(503, { 'retry-after': '3600' }).end()
+      const size = p.body.length, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''), from = m ? (m[1] ? +m[1] : size - +m[2]) : 0, to = m && m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1
+      if (from < 0 || from > to) return reply(416, p.type, '', { 'content-range': `bytes */${size}` })
+      return reply(m ? 206 : 200, p.type, p.body.subarray(from, to + 1), { 'cache-control': p.keep, 'accept-ranges': 'bytes', ...(m && { 'content-range': `bytes ${from}-${to}/${size}` }) })
+    }
     const zip = p.zip && /gzip/.test(req.headers['accept-encoding'] || '')
     reply(200, p.type, zip ? p.zip : p.body, { 'cache-control': p.keep, vary: 'accept-encoding', ...(zip && { 'content-encoding': 'gzip' }) })
   }
@@ -254,7 +261,7 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, 
         const trick = req.url.length > 1 && TRIES.slice(0, 4).some(([re]) => re.test(unescaped(req.url)))
         if (trick) S.tries++, mark(S.attackers, id), tell(id, person, attempt(req))
         else if (person.kind !== 'person') tell(id, person, 'read this page')
-      } else if (p.type.startsWith('text/plain')) tell(id, person, path === '/robots.txt' ? 'read robots.txt' : 'read the rules')
+      } else if (path === '/map.txt') {} else if (p.type.startsWith('text/plain')) tell(id, person, path === '/robots.txt' ? 'read robots.txt' : 'read the rules')
       return send(p)
     }
     if (!QUIET.includes(path)) {

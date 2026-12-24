@@ -32,3 +32,10 @@ Visitors appear as a number. The page never shows an address, a match id or free
 ## Check
 
     node showcase/test.mjs
+
+## The pictures
+
+`arena.webp` and `sunset.webp` are real pictures of the arena, taken with our own client in a private copy of the field.
+The big one is exactly side-on, so one block has the same width all along the bridge and the page can put both fighters
+where they stand in the match. `fighters.webp` holds the two players cut out of real frames, and `front.webp` the pillars
+that stand in front of them.

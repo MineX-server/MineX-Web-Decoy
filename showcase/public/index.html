@@ -200,7 +200,7 @@ async function replay(stamp) {
     if (!playing) return
     const [t, p, , hp, r, rhp, you, it] = film.frames[i]
     show(p, hp, r, rhp, film.name, film.person ? 'A person' : 'MineX AI')
-    $('title').textContent = `Visitor ${film.n}, ${film.name}`
+    $('title').textContent = film.n ? `Visitor ${film.n}, ${film.name}` : `Our own test, ${film.name}`
     $('state').textContent = `Replay of the last match, in ${where(film)}. ${you} to ${it}`
     const after = film.frames[(i + 1) % film.frames.length][0] - t
     i = (i + 1) % film.frames.length

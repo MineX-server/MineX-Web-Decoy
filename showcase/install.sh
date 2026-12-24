@@ -13,7 +13,14 @@ if [ -s /etc/caddy/Caddyfile ] && [ ! -d $APP ] && [ -d /var/www ] && ls -A /var
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends nodejs caddy nftables ca-certificates >/dev/null
+apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg >/dev/null
+# Debian's Caddy is years old. A site that asks to be attacked takes the current one, from the makers' own source.
+if [ ! -s /etc/apt/sources.list.d/caddy-stable.list ]; then
+  curl -fsS https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  echo 'deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main' > /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update -qq
+fi
+apt-get install -y -qq --no-install-recommends -o Dpkg::Options::=--force-confold nodejs caddy nftables unattended-upgrades >/dev/null
 id hack >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin hack
 
 # The code belongs to root. The service can only write its own numbers and log.
@@ -103,6 +110,8 @@ $SITE {
 	header -Server
 }
 U
+# Whoever types the plain address ends up at the name.
+[ "$SITE" = :80 ] || printf 'http:// {\n\tredir https://%s{uri} 302\n}\n' "$SITE" >> /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || { caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; exit 1; }
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload

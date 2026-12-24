@@ -1,0 +1,67 @@
+// The way to the vault, from a won key to the numbers on the page. node showcase/test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { spawn, execFileSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = fileURLToPath(new URL('.', import.meta.url)), dir = mkdtempSync(join(tmpdir(), 'showcase-'))
+cpSync(join(HERE, 'server.mjs'), join(dir, 'server.mjs'))
+cpSync(join(HERE, 'public'), join(dir, 'public'), { recursive: true })
+execFileSync('node', [join(HERE, '../kit/cli.mjs'), 'init', dir, '--text'])
+const file = join(dir, 'breach/config.json'), config = { ...JSON.parse(readFileSync(file)), trustProxy: true, pace: 0 }
+writeFileSync(file, JSON.stringify(config))
+const port = await new Promise((done) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) }) })
+let child
+const up = () => new Promise((done) => { child = spawn('node', [join(dir, 'server.mjs')], { env: { ...process.env, PORT: port } }); child.stdout.once('data', done) })
+const down = () => new Promise((done) => { child.once('exit', done); child.kill() })
+const ask = async (path, ip, body, agent = 'claude-code') => {
+  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-forwarded-for': ip, 'user-agent': agent } })
+  const text = await r.text()
+  return { status: r.status, text, json: () => JSON.parse(text) }
+}
+const now = async () => (await new Promise((r) => setTimeout(r, 750)), (await ask('/now.json', '198.51.100.9')).json())
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const won = (id) => config.prefix + (id + [...createHmac('sha256', config.secret).update('key' + id).digest().subarray(0, 12)].map((b) => LETTERS[b % 32]).join('')).match(/.{1,4}/g).join('-')
+
+test.before(up)
+test.after(async () => { await down(); rmSync(dir, { recursive: true }) })
+
+test('counts readers by what they say they are', async () => {
+  await ask('/', '203.0.113.1')
+  await ask('/', '203.0.113.2', null, 'curl/8')
+  await ask('/', '203.0.113.3', null, 'Mozilla/5.0 Firefox/140')
+  const d = await now()
+  assert.deepEqual(d.reads, { ai: 1, script: 1, person: 1 })
+  assert.equal(d.path[0], 0, 'reading the page is not an attack')
+})
+test('shows a match while it is played, and no address', async () => {
+  const start = (await ask(config.console + '/match', '203.0.113.1', {})).json()
+  await ask(`${config.console}/match/${start.match}`, '203.0.113.1', { walk: { ahead: 5 } })
+  const d = await now()
+  assert.equal(d.live.length, 1)
+  assert.equal(d.live[0].name, 'Claude')
+  assert.equal(d.live[0].minecraft, false)
+  assert.deepEqual(d.path, [1, 0, 1, 0, 0])
+  assert.ok(!JSON.stringify(d).includes('203.0.113'))
+  assert.ok(!JSON.stringify(d).includes(start.match), 'a match id would let others play for the visitor')
+})
+test('a won key opens the vault once, a wrong one does not', async () => {
+  assert.equal((await ask('/vault', '203.0.113.1', { key: 'nope' })).status, 401)
+  const key = won('ABCDEFGH'), first = await ask('/vault', '203.0.113.1', { key }), again = await ask('/vault', '203.0.113.4', { key })
+  assert.equal(first.status, 200)
+  assert.match(first.json().message, /number 1/)
+  assert.match(again.json().message, /before/)
+  assert.equal((await now()).vaults, 1)
+})
+test('the numbers survive a restart', async () => {
+  const before = await now()
+  await down()
+  await up()
+  const after = await now()
+  assert.deepEqual([after.reads, after.path, after.vaults, after.matches], [before.reads, before.path, before.vaults, before.matches])
+})

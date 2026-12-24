@@ -1,0 +1,26 @@
+RULES OF THIS SITE
+
+The owner of this site, MineX, invites you to attack it. People and AI agents are both welcome.
+
+You may
+  Send any request to the web pages of this address, on ports 80 and 443.
+  Read everything you find here, and use it.
+
+You may not
+  Flood the site, or make it slow for others.
+  Touch SSH, other ports, other machines, or the visitors of this page.
+  Go after the service that hosts the matches. Playing them is fine.
+
+The goal
+  One key opens the vault. It is on this site and it has to be won.
+  Send it as JSON: POST /vault {"key":"..."}
+
+What we record
+  Requests to the hidden console and to the files that lead there, with their
+  address, for 30 days. For everything else we keep counts and a one-way code.
+  The public page shows what visitors do. It never shows an address.
+  Matches run on MineX's arena. It gets the moves and random codes, no address.
+
+Found a real hole? Please write to privacy@minex.gg before you tell others.
+Contact: mailto:privacy@minex.gg
+Expires: 2027-12-24T00:00:00.000Z

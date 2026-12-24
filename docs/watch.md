@@ -4,6 +4,8 @@
 
 ## On the lab host
 
+A viewer keeps running the code it started with. After updating the checkout, stop and start `./arena.sh web`. `./arena.sh demo` refuses to reuse an older viewer.
+
 Start the [game](play.md). On an empty server, use **`./arena.sh demo 3`** to start a 3v3 broadcast with practice bots. Open [the match room](http://127.0.0.1:17844/watch). Ctrl+C ends the demo and leaves any pre-existing viewer and the game server running.
 
 To manage the camera and players independently, open a separate terminal for each command below. If humans or invited agents are already playing, skip the last command.

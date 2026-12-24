@@ -2,6 +2,7 @@
 """Open a local practice broadcast and cleanly release the players on Ctrl+C."""
 import argparse
 from contextlib import ExitStack
+import hashlib
 import http.client
 import json
 import os
@@ -12,17 +13,24 @@ import sys
 from time import monotonic, sleep
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = 'http://127.0.0.1:17844/watch'
+PORT = int(os.environ.get('MX_WEB_PORT', 17844))
+URL = f'http://127.0.0.1:{PORT}/watch'
+
+
+def build():
+    """Match web/app.cjs. A viewer left running from an earlier checkout reports another value."""
+    code = b''.join((ROOT / 'web' / name).read_bytes() for name in ('app.cjs', 'seats.cjs'))
+    return hashlib.sha256(code).hexdigest()[:12]
 
 
 def status():
-    conn = http.client.HTTPConnection('127.0.0.1', 17844, timeout=2)
+    conn = http.client.HTTPConnection('127.0.0.1', PORT, timeout=2)
     try:
         conn.request('GET', '/status')
         response = conn.getresponse()
         state = json.loads(response.read(4096))
         if response.status != 200 or not {'live', 'stage', 'replay'} <= state.keys():
-            raise SystemExit('Port 17844 is already in use by another service.')
+            raise SystemExit(f'Port {PORT} is already in use by another service.')
         return state
     except ConnectionRefusedError:
         return None
@@ -77,6 +85,8 @@ def run(size):
         state = status()
         if state and state['live']:
             raise SystemExit('An existing broadcast is already live at ' + URL)
+        if state and state.get('build') != build():
+            raise SystemExit('The viewer on ' + URL + ' is running older code. Stop it and try again.')
         if state is None:
             viewer = launch(stack, 'web')
             wait_until(viewer, lambda state: True, 10)

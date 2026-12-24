@@ -1,4 +1,6 @@
 execute as @a[scores={mxExit=1..}] run tag @s remove mxHere
+# After an unclean stop a saved profile can still carry last session's seat. Treat it as a new arrival.
+execute as @a unless score @s mxBoot = #boot mxSys run tag @s remove mxHere
 execute as @a[tag=!mxHere] run function mx:player/arrive
 scoreboard players remove @a[scores={mxWait=1..}] mxWait 1
 execute as @a[scores={mx=..-1}] run function mx:player/menu

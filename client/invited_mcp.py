@@ -27,7 +27,7 @@ def read_ticket(file):
 
 
 def post(route, key, data):
-    conn = http.client.HTTPConnection('127.0.0.1', 17845, timeout=12)
+    conn = http.client.HTTPConnection('127.0.0.1', int(os.environ.get('MX_API_PORT', 17845)), timeout=12)
     try:
         conn.request('POST', '/v1/' + route, json.dumps(data, allow_nan=False), {
             'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key
@@ -84,7 +84,7 @@ def serve(seat):
                     'capabilities': {'tools': {'listChanged': False}},
                     'serverInfo': {'name': 'minex-web-decoy-invited', 'version': '0.1.0'},
                     'instructions': f'You control {player}. You join automatically. Wait for active. '
-                                    'First to five goals wins. Scores are [Blue, Red]. '
+                                    'The first team to reach goals_to_win wins. Scores are [Blue, Red]. '
                                     'Use goal to cross the bridge or defend to protect your goal. '
                                     'Check progress after a few seconds.'
                 }

@@ -11,7 +11,7 @@ const { chromium } = require('playwright')
 const { openClient } = require('../client/session.cjs')
 
 const launcher = path.resolve(__dirname, '../arena.sh')
-const base = 'http://127.0.0.1:17844'
+const base = 'http://127.0.0.1:' + (process.env.MX_WEB_PORT || 17844)
 async function invite() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-test-'))
   const file = path.join(dir, 'red.json')

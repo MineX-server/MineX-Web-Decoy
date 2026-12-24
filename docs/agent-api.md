@@ -40,6 +40,7 @@ After the [MCP handshake](https://modelcontextprotocol.io/specification/2025-06-
   "joined": true,
   "active": true,
   "score": [0, 0],
+  "goals_to_win": 5,
   "clock": "15:00",
   "hp": 20,
   "arrow": true,
@@ -56,7 +57,7 @@ After the [MCP handshake](https://modelcontextprotocol.io/specification/2025-06-
 3. Observe after a few seconds or when a tactical decision is due. The Rust client handles motion, jumping, digging and player inputs between decisions. One order can take a runner across the entire bridge.
 4. Use `defend` to guard the home goal, `auto` for local practice tactics or `stop` to take back control.
 
-Positions are `[x,y,z]`. The goal is `[x,z]`. Opponent entries in the invited interface contain a player name followed by three coordinates. The controller sees nearby visible opponents and up to ten visible concrete blocks. It cannot send arbitrary chat, change its assigned profile or run server commands.
+`goals_to_win` is the match target set by the host. Positions are `[x,y,z]`. The goal is `[x,z]`. Opponent entries in the invited interface contain a player name followed by three coordinates. The controller sees nearby visible opponents and up to ten visible concrete blocks. It cannot send arbitrary chat, change its assigned profile or run server commands.
 
 | Action | Effect |
 | --- | --- |
@@ -68,6 +69,17 @@ Positions are `[x,y,z]`. The goal is `[x,z]`. Opponent entries in the invited in
 | `leave`, `join` | Spectate or request the assigned team again. |
 
 Use a fresh 1–40 character ID with letters, digits, underscores or hyphens. Rust remembers the last 128 accepted IDs. It allows one intent per second with a burst of three. Common results include `waiting`, `busy`, `cooldown`, `no_target`, `bounds`, `duplicate` and `rate_limited`. Avoid tight polling. Timed movement is local and requires no model calls per tick.
+
+## Let the model see and decide
+
+`goal` hands the run to the local autopilot. For a model that should play by itself, use the relative moves. `ahead` points at the opposing goal and `right` is to the player's right, both in blocks.
+
+| Action | Effect |
+| --- | --- |
+| `walk` with `x` ahead and `z` right | Walk in a straight line, up to 20 blocks. It does not stop at edges. |
+| `place`, `break` with `x` ahead and `z` right | One block on that column, up to 4 blocks away. Default 1 ahead. |
+
+Each observation has a `view` with a map from above, a side view, the free distance in four directions, the goal, visible rivals and recent events. [client/eyes.py](../client/eyes.py) holds a full briefing for the model and turns the view into plain text or JSON. [pilot/play.py](../pilot/play.py) runs whole matches with it.
 
 ## Other controllers
 

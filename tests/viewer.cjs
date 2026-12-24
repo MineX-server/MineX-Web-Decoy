@@ -16,7 +16,7 @@ const { mkdirSync } = require('node:fs')
     page.on('console', (m) => {
       if (m.type() === 'error') console.log('Browser:', m.text().slice(0, 140))
     })
-    const base = 'http://127.0.0.1:17844'
+    const base = 'http://127.0.0.1:' + (process.env.MX_WEB_PORT || 17844)
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === base ? route.continue() : route.abort()
     )

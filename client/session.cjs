@@ -5,6 +5,7 @@ const net = require('node:net')
 const { join, resolve } = require('node:path')
 const { spawn } = require('node:child_process')
 const { setTimeout: sleep } = require('node:timers/promises')
+const server = '127.0.0.1:' + Number(process.env.MX_PORT || 25983)
 
 function openClient(name, capture = false, windowed = false, broadcast = false) {
   if (!process.env.HORIZON_SRC) throw Error('Set HORIZON_SRC to your Java 26.3 checkout.')
@@ -62,7 +63,7 @@ function openClient(name, capture = false, windowed = false, broadcast = false) 
     '--resources',
     resources,
     '--server',
-    '127.0.0.1:25983',
+    server,
     '--name',
     name,
     '--width',
@@ -127,7 +128,7 @@ function openClient(name, capture = false, windowed = false, broadcast = false) 
       }
       await sleep(350)
     }
-    throw Error('No session at 127.0.0.1:25983. Check the private server and xvfb-run.')
+    throw Error('No session at ' + server + '. Check the private server and xvfb-run.')
   }
   async function screenshot() {
     const file = join(base, 'frame.png')

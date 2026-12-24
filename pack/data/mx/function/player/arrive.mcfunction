@@ -1,4 +1,5 @@
 tag @s add mxHere
+scoreboard players operation @s mxBoot = #boot mxSys
 scoreboard players set @s mxExit 0
 scoreboard players set @s mxWait 0
 scoreboard players set @s mx 0

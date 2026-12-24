@@ -23,7 +23,10 @@ const actions = new Set([
   'build',
   'dig',
   'join',
-  'leave'
+  'leave',
+  'walk',
+  'place',
+  'break'
 ])
 
 function valid(input) {
@@ -50,13 +53,15 @@ function compact(view) {
     active: view.active,
     activity: view.activity,
     score: [view.blue, view.red],
+    goals_to_win: view.goals_to_win,
     clock: matchClock?.[0] || null,
     hp: Math.round(view.health * 10) / 10,
     arrow: view.arrow,
     pos: round(view.pos),
     goal: [view.goal_x, 0.5],
     opponents: view.opponents.map((p) => [p.name, ...round(p.pos)]),
-    blocks: view.visible_concrete.slice(0, 10)
+    blocks: view.visible_concrete.slice(0, 10),
+    view: view.view
   }
 }
 
@@ -64,7 +69,7 @@ class Body {
   constructor(name) {
     this.proc = spawn(join(__dirname, '../agents/mx-agents'), ['--only', name, '--join'], {
       stdio: ['pipe', 'pipe', 'ignore'],
-      env: { PATH: process.env.PATH }
+      env: { PATH: process.env.PATH, ...(process.env.MX_PORT && { MX_PORT: process.env.MX_PORT }) }
     })
     this.proc.once('error', () => {
       this.failed = true
@@ -155,7 +160,7 @@ class Seats {
         agent: seat.name,
         team: seat.team,
         expires_in: sessionTTL / 1000,
-        objective: 'Enter the opposing goal five times. Wait for active before moving.',
+        objective: 'Enter the opposing goal. The first team to reach goals_to_win wins. Wait for active before moving.',
         actions: [...actions],
         score_order: ['blue', 'red']
       }

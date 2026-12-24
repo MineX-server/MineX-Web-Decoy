@@ -84,7 +84,10 @@ def goals():
         mx.ready()
         log = {'format': 'Controlled 1v1 with stationary opponent', 'start_s': mx.elapsed(), 'goals': []}
         print('Start', mx.elapsed(), flush=True)
-        for i in range(1, 6):
+        target = mx.get(BLUE)['goals_to_win']
+        assert target in (3, 5), target
+        log['goals_to_win'] = target
+        for i in range(1, target+1):
             obs = mx.wait(BLUE, lambda o: o['active'] and o['ground'] and o['arrow'])
             assert obs['blue'] == i-1 and obs['red'] == 0 and abs(obs['pos'][0]+33.5) < 0.5
             mx.act(BLUE, 'goal')

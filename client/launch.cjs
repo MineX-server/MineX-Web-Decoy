@@ -63,7 +63,7 @@ async function play(mode, arg, camera, verify) {
         n +
         ' vs ' +
         n +
-        '\nReach the opposing goal five times. Press T to open chat.'
+        '\nReach the opposing goal. The sidebar shows how many wins it takes. Press T to open chat.'
     )
     await Promise.race([verify ? verify(game) : game.done, error])
   } finally {

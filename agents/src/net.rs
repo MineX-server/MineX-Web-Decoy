@@ -15,7 +15,15 @@ use horizon_protocol::{
 use std::time::Duration;
 
 pub const HOST: &str = "127.0.0.1";
-pub const PORT: u16 = 25983;
+const PORT: u16 = 25983;
+
+/// Always loopback. MX_PORT selects another private instance on the same host.
+pub fn port() -> Result<u16, String> {
+    match std::env::var("MX_PORT") {
+        Ok(v) => v.parse().map_err(|_| "MX_PORT must be a port number".into()),
+        Err(_) => Ok(PORT),
+    }
+}
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -23,12 +31,13 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /// Handshake, offline login and configuration; returns the connection in the play state.
 pub fn join(name: &str) -> Result<Connection, String> {
-    let mut c = Connection::connect(HOST, PORT, Duration::from_secs(10)).map_err(err)?;
+    let port = port()?;
+    let mut c = Connection::connect(HOST, port, Duration::from_secs(10)).map_err(err)?;
     c.send(
         &handshake::Serverbound::Intention(Intention {
             protocol: PROTOCOL_VERSION,
             host: HOST.into(),
-            port: PORT,
+            port,
             intent: handshake::LOGIN,
         })
         .encode(),

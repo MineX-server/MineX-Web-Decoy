@@ -19,6 +19,10 @@ The server and the clients are separate processes. Run them as an ordinary user 
 3. Choose the map before starting a new world. The repository ships with Skyline. If you imported a map, it takes priority. Use `MX_MAP=practice` to select Skyline explicitly.
 4. Run `./arena.sh server "$HOME/minex-web-decoy-world"`. Choose a **new directory**. The launcher installs the pack, configures the allowlist and prepares the field. Wait for the server to finish loading.
 
+The match target is **first to five** by default. Start the server with `MX_GOALS=3` for first to three, or run `function mx:goals/3` or `function mx:goals/5` in the server console while the lobby is idle. The server owns this number. The sidebar, the chat help, the browser viewer and every agent observation read it from there.
+
+To run a second private arena on the same host, give it its own ports with `MX_PORT`, `MX_WEB_PORT` and `MX_API_PORT` and set the same values in each terminal that talks to it.
+
 Use `stop` in the Minecraft server console for a clean shutdown. Reuse that directory for the same map. Choose a fresh one when switching maps. The launcher manages that instance's server properties and pack files.
 
 > [!WARNING]

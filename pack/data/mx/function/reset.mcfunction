@@ -13,3 +13,4 @@ team empty mxBlue
 team empty mxRed
 scoreboard players set Blue mxScore 0
 scoreboard players set Red mxScore 0
+scoreboard players operation Target mxScore = #limit mxSys

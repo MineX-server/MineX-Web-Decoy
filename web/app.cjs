@@ -4,15 +4,23 @@ const path = require('node:path')
 const http = require('node:http')
 const net = require('node:net')
 const { once } = require('node:events')
+const { createHash } = require('node:crypto')
 const { Seats, fail } = require('./seats.cjs')
 
 const host = '127.0.0.1',
-  webPort = 17844,
-  agentPort = 17845
+  webPort = Number(process.env.MX_WEB_PORT || 17844),
+  agentPort = Number(process.env.MX_API_PORT || 17845),
+  gamePort = Number(process.env.MX_PORT || 25983)
+// Read once at startup. /status then shows when a running viewer is older than the checkout.
+const build = createHash('sha256')
+  .update(Buffer.concat(['app.cjs', 'seats.cjs'].map((f) => fs.readFileSync(path.join(__dirname, f)))))
+  .digest('hex')
+  .slice(0, 12)
 const root = path.join(__dirname, '..')
 const stream = path.join(root, 'build', 'stream')
 const privateDir = path.join(root, 'build', 'private')
-const operator = path.join(privateDir, 'seats.sock')
+// One control socket per seat API, so two arenas can run from the same checkout.
+const operator = path.join(privateDir, agentPort === 17845 ? 'seats.sock' : 'seats-' + agentPort + '.sock')
 const routes = new Map([
   ['/', 'index.html'],
   ['/watch', 'index.html'],
@@ -63,7 +71,11 @@ function video(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'read_only' })
   const url = req.url.split('?')[0]
   if (url === '/status')
-    return json(res, 200, { ...state(), replay: fs.existsSync(path.join(root, 'build/replay.mp4')) })
+    return json(res, 200, {
+      ...state(),
+      replay: fs.existsSync(path.join(root, 'build/replay.mp4')),
+      build
+    })
   let file
   if (routes.has(url)) file = path.join(__dirname, 'public', routes.get(url))
   if (url === '/poster.jpg') file = path.join(root, 'docs/media/arena.jpg')
@@ -75,6 +87,14 @@ function video(req, res) {
       file = path.join(stream, name)
   }
   if (!file) return json(res, 404, { error: 'missing' })
+  if (file.endsWith('index.html')) {
+    const html = fs
+      .readFileSync(file, 'utf8')
+      .replaceAll('127.0.0.1:25983', host + ':' + gamePort)
+      .replaceAll('127.0.0.1:17845', host + ':' + agentPort)
+    res.writeHead(200, { 'Content-Type': mime['.html'], 'Cache-Control': 'no-store' })
+    return res.end(req.method === 'HEAD' ? undefined : html)
+  }
   fs.stat(file, (err, stats) => {
     if (err || !stats.isFile()) return json(res, 404, { error: 'missing' })
     const headers = { 'Content-Type': mime[path.extname(file)], 'Cache-Control': 'no-store' }
@@ -210,7 +230,7 @@ async function main() {
     if (fs.existsSync(operator) && fs.lstatSync(operator).isSocket()) fs.unlinkSync(operator)
     await once(owner.listen(operator), 'listening')
     for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, stop)
-    console.log('Watch at http://127.0.0.1:17844/watch')
+    console.log('Watch at http://' + host + ':' + webPort + '/watch')
   } catch (e) {
     stop()
     throw e

@@ -50,7 +50,7 @@ fn call(v: &Value, players: &Roster, player: &str) -> Result<Value, &'static str
             .collect::<Vec<_>>();
         value = json!({"t":"perception","agent":player,"online":value["online"],"ready":value["ready"],
             "joined":value["joined"],"active":value["active"],"activity":value["activity"],
-            "blue":value["blue"],"red":value["red"],"pos":round(&value["pos"]),"ground":value["ground"],
+            "blue":value["blue"],"red":value["red"],"goals_to_win":value["goals_to_win"],"pos":round(&value["pos"]),"ground":value["ground"],
             "goal":[value["goal_x"],0.5],"health":value["health"],"arrow":value["arrow"],
             "opponents":opponents,"blocks":blocks});
     }
@@ -92,7 +92,7 @@ impl Session {
                 };
                 json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},
                     "serverInfo":{"name":"minex-web-decoy","version":env!("CARGO_PKG_VERSION")},
-                    "instructions":format!("You control {player} in a private MineX match. Call minex_act with join. Wait for active. The first team to reach five goals wins. The bridge runs along X at z=0.5. Use goal for the full route or defend to guard your base. Check progress after several seconds.")})
+                    "instructions":format!("You control {player} in a private MineX match. Call minex_act with join. Wait for active. The first team to reach goals_to_win in the observation wins. The bridge runs along X at z=0.5. Use goal for the full route or defend to guard your base. Check progress after several seconds.")})
             }
             "ping" => json!({}),
             _ if !self.ready => return Some(err(id, -32002, "Initialize the session first")),

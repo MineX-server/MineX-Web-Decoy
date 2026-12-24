@@ -42,6 +42,10 @@ pub enum Kind {
     Leave,
     Defend,
     Auto,
+    /// Relative moves for a controller that decides every step. x is ahead, z is right.
+    Walk,
+    Place,
+    Break,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, tag = "t", rename_all = "snake_case")]
@@ -224,6 +228,7 @@ pub struct Player {
     ammo: bool,
     route: std::collections::VecDeque<[f64; 2]>,
     goals: [i32; 2],
+    limit: i32,
     bar: String,
     lane: f64,
     role: u8,
@@ -247,6 +252,9 @@ pub struct Player {
     budget: f64,
     seen: std::collections::VecDeque<String>,
     warps: u32,
+    walking: bool,
+    stuck: u8,
+    news: std::collections::VecDeque<(u64, String)>,
 }
 impl Player {
     fn end(&self) -> f64 {
@@ -296,6 +304,7 @@ impl Player {
             ammo: false,
             route: Default::default(),
             goals: [0, 0],
+            limit: 0,
             bar: String::new(),
             lane: if role % 2 == 1 { 4.5 } else { -3.5 },
             role,
@@ -324,6 +333,9 @@ impl Player {
             budget: 3.,
             seen: Default::default(),
             warps: 0,
+            walking: false,
+            stuck: 0,
+            news: Default::default(),
         }
     }
     fn variation(&self, slot: u64) -> u64 {
@@ -350,14 +362,143 @@ impl Player {
         self.cooldown = 0;
         self.pivot = 0.;
         self.pass += 1;
+        self.walking = false;
+        self.stuck = 0;
+    }
+    fn note(&mut self, text: String) {
+        if self.news.len() >= 8 {
+            self.news.pop_front();
+        }
+        self.news.push_back((self.tick, text));
+    }
+    /// The floor cell `a` blocks ahead of and `r` blocks to the right of the player.
+    fn column_at(&self, a: i32, r: i32) -> (i32, i32) {
+        let d = self.end().signum() as i32;
+        let [x, _, z] = cell(self.pos);
+        (x + a * d, z + r * d)
+    }
+    /// One letter for a column, seen from the player's own height.
+    fn glyph(&self, x: i32, z: i32, y: i32) -> char {
+        if !self.map.columns.contains_key(&(x >> 4, z >> 4)) {
+            return '?';
+        }
+        if (-1..=1).contains(&z) && (43..=45).contains(&x.abs()) && self.map.kind([x, y, z]) == 0 {
+            return if (x > 0) == (self.end() > 0.) { 'G' } else { 'h' };
+        }
+        let [foot, head] = [0, 1].map(|i| self.map.kind([x, y + i, z]));
+        match (foot, head) {
+            (0, 0) => match (1..=3).find(|i| self.map.kind([x, y - i, z]) != 0) {
+                Some(1) => '.',
+                Some(_) => ',',
+                None => '~',
+            },
+            (4, 0) => 'b',
+            (_, 0) => 's',
+            (0 | 4, 4) | (4, _) => 'B',
+            _ => '#',
+        }
+    }
+    /// What a player would notice: a map, a side view, free distance in each direction, rivals and recent events.
+    fn view(&self) -> Value {
+        if !self.in_world() {
+            return Value::Null;
+        }
+        let d = self.end().signum();
+        let rel = |p: Point| {
+            [(p[0] - self.pos[0]) * d, (p[2] - self.pos[2]) * d, p[1] - self.pos[1]]
+                .map(|v| (v * 10.).round() / 10.)
+        };
+        let y = (self.pos[1] + 0.01).floor() as i32;
+        let rivals: Vec<_> = self.visible(32.).map(|(_, n, p, far)| (n.clone(), p, far)).collect();
+        let at = |x: i32, z: i32| rivals.iter().any(|(_, p, _)| cell(*p)[0] == x && cell(*p)[2] == z);
+        let map: Vec<String> = (-3..=14)
+            .rev()
+            .map(|a| {
+                let row: Vec<String> = (-6..=6)
+                    .map(|r| {
+                        let (x, z) = self.column_at(a, r);
+                        if a == 0 && r == 0 {
+                            '@'
+                        } else if at(x, z) {
+                            'E'
+                        } else {
+                            self.glyph(x, z, y)
+                        }
+                        .to_string()
+                    })
+                    .collect();
+                format!("{a:>3} | {}", row.join(" "))
+            })
+            .collect();
+        let side: Vec<String> = (-2..=4)
+            .rev()
+            .map(|h| {
+                let row: Vec<&str> = (-2..=14)
+                    .map(|a| {
+                        let (x, z) = self.column_at(a, 0);
+                        let rival = rivals
+                            .iter()
+                            .any(|(_, p, _)| cell(*p)[0] == x && (cell(*p)[2] - z).abs() < 2 && (0..2).contains(&(y + h - cell(*p)[1])));
+                        if a == 0 && (0..2).contains(&h) {
+                            "@"
+                        } else if rival {
+                            "E"
+                        } else {
+                            match self.map.kind([x, y + h, z]) {
+                                0 => ".",
+                                4 => "B",
+                                _ => "#",
+                            }
+                        }
+                    })
+                    .collect();
+                format!("{h:>3} | {}", row.join(" "))
+            })
+            .collect();
+        let look = |da: i32, dr: i32| {
+            for n in 1..=20 {
+                let (x, z) = self.column_at(da * n, dr * n);
+                let what = match self.glyph(x, z, y) {
+                    '.' => continue,
+                    '~' => "void",
+                    ',' => "lower floor",
+                    'G' => "the goal you attack",
+                    'h' => "your own goal",
+                    'b' => "one placed block, you step over it",
+                    's' => "a step, you climb it",
+                    'B' => "placed blocks, break them",
+                    '?' => "out of sight",
+                    _ => "a wall you cannot break",
+                };
+                return format!("{} free, then {what}", n - 1);
+            }
+            "20 free".to_string()
+        };
+        let goal = rel([self.end(), self.pos[1], 0.5]);
+        json!({"map":map,"side":side,
+            "free":{"ahead":look(1,0),"back":look(-1,0),"left":look(0,-1),"right":look(0,1)},
+            "goal":{"ahead":goal[0],"right":goal[1]},
+            "rivals":rivals.iter().map(|(n,p,far)|{let r=rel(*p);json!({"name":n,"ahead":r[0],"right":r[1],"up":r[2],"distance":(far*10.).round()/10.})}).collect::<Vec<_>>(),
+            "news":self.news.iter().filter(|(t,_)|self.tick-t<600).map(|(t,s)|format!("{}s ago: {s}",(self.tick-t)/20)).collect::<Vec<_>>()})
     }
     pub fn receive(&mut self, packet: C) {
         match packet {
-            C::SetScore(a) if a.objective == "mxScore" => match a.owner.as_str() {
-                "Blue" => self.goals[0] = a.score,
-                "Red" => self.goals[1] = a.score,
-                _ => {}
-            },
+            C::SetScore(a) if a.objective == "mxScore" => {
+                let team = match a.owner.as_str() {
+                    "Blue" => 0,
+                    "Red" => 1,
+                    "Target" => {
+                        self.limit = a.score;
+                        return;
+                    }
+                    _ => return,
+                };
+                if a.score > self.goals[team] {
+                    let mine = (team == 0) == (self.end() > 0.);
+                    self.note(format!("{} scored", if mine { "your team" } else { "the rival" }));
+                }
+                self.goals[team] = a.score;
+            }
             C::SetActionBarText(a) => {
                 self.bar = horizon_protocol::text::plain(&a.text, &Default::default());
             }
@@ -381,7 +522,9 @@ impl Player {
                             self.join_after = self.tick + 45;
                         }
                         self.joined = added;
-                        if !added {
+                        if added {
+                            self.auto_join = false;
+                        } else {
                             self.armed = false;
                         }
                     }
@@ -444,6 +587,9 @@ impl Player {
             C::PlayerPosition(a) => {
                 if self.ready && dist(self.pos, a.position) > 3.0 {
                     self.warps += 1;
+                    if self.pos[1] < 72. && self.armed {
+                        self.note("you fell off and are back at your start".into());
+                    }
                     if self.pos[1] < 67. && self.armed {
                         self.voids += 1;
                     }
@@ -480,6 +626,11 @@ impl Player {
                 }
             }
             C::SetHealth(a) => {
+                if a.health <= 0. && self.last_health > 0. {
+                    self.note("you were killed and go back to your start".into());
+                } else if a.health + 0.4 < self.last_health {
+                    self.note(format!("you were hit, health {}", a.health.round()));
+                }
                 if a.health <= 0. && self.last_health > 0. {
                     self.deaths += 1;
                     self.reset();
@@ -552,8 +703,8 @@ impl Player {
             .collect();
         json!({"t":"perception","agent":self.name,"online":self.online,"ready":self.ready,"tick":self.tick,
             "pos":self.pos,"activity":if self.digging.is_some(){"clearing"}else if self.bow>0{"aiming"}else if !self.armed{"waiting"}else if self.auto&&self.role==2{"defending"}else if self.auto{"auto"}else if self.destination.is_some(){"moving"}else{"idle"},"visible_concrete":blocks,"build_attempts":self.built,"dig_attempts":self.removed,
-            "deaths":self.deaths,"voids":self.voids,"hits_attempted":self.strikes,"bows_fired":self.shots,"active":self.armed,"joined":self.joined,"arrow":self.ammo,"blue":self.goals[0],"red":self.goals[1],"hud":self.bar,"auto":self.auto,"route_steps":self.route.len(),"health":self.last_health,"goal_x":self.end(),"target":self.destination,"columns":self.map.columns.len(),
-            "ground":self.in_world()&&self.map.collision(axis(self.pos,1,-0.01)),"warps":self.warps,"falls_in_goal":self.points,"opponents":nearby})
+            "deaths":self.deaths,"voids":self.voids,"hits_attempted":self.strikes,"bows_fired":self.shots,"active":self.armed,"joined":self.joined,"arrow":self.ammo,"blue":self.goals[0],"red":self.goals[1],"goals_to_win":self.limit,"hud":self.bar,"auto":self.auto,"route_steps":self.route.len(),"health":self.last_health,"goal_x":self.end(),"target":self.destination,"columns":self.map.columns.len(),
+            "view":self.view(),"ground":self.in_world()&&self.map.collision(axis(self.pos,1,-0.01)),"warps":self.warps,"falls_in_goal":self.points,"opponents":nearby})
     }
     fn arm(&mut self, slot: i16) {
         self.outgoing
@@ -583,7 +734,10 @@ impl Player {
         if self.budget < 1.0 {
             return Err("rate_limited");
         }
-        if !matches!(kind, Kind::MoveTo | Kind::Build | Kind::Dig) && (x.is_some() || z.is_some()) {
+        if !matches!(
+            kind,
+            Kind::MoveTo | Kind::Build | Kind::Dig | Kind::Walk | Kind::Place | Kind::Break
+        ) && (x.is_some() || z.is_some()) {
             return Err("coordinates");
         }
         if !matches!(kind, Kind::Join | Kind::Leave | Kind::Auto | Kind::Stop) {
@@ -597,7 +751,31 @@ impl Player {
         if (self.bow > 0 || self.digging.is_some()) && !matches!(kind, Kind::Stop | Kind::Leave) {
             return Err("busy");
         }
+        if !matches!(kind, Kind::Jump | Kind::Hit) {
+            self.walking = false;
+        }
         match kind {
+            Kind::Walk => {
+                let (a, r) = (x.unwrap_or(0.), z.unwrap_or(0.));
+                if !(a.abs() <= 20. && r.abs() <= 20.) || a.hypot(r) < 0.1 {
+                    return Err("bounds");
+                }
+                let d = self.end().signum();
+                self.auto = false;
+                self.route.clear();
+                self.destination = Some([self.pos[0] + a * d, self.pos[2] + r * d]);
+                self.walking = true;
+                self.stuck = 0;
+            }
+            Kind::Place | Kind::Break => {
+                let (a, r) = (x.unwrap_or(1.), z.unwrap_or(0.));
+                if !(a.abs() <= 5. && r.abs() <= 5.) {
+                    return Err("bounds");
+                }
+                let (cx, cz) = self.column_at(a.round() as i32, r.round() as i32);
+                let real = if kind == Kind::Place { Kind::Build } else { Kind::Dig };
+                return self.intent(id, real, Some(cx as f64), Some(cz as f64));
+            }
             Kind::Join => {
                 let team = if self.end() > 0. { 1 } else { 2 };
                 self.outgoing.push(S::ChatCommand(p::ChatCommand {
@@ -616,6 +794,7 @@ impl Player {
             }
             Kind::Leave => {
                 self.auto = false;
+                self.auto_join = false;
                 self.outgoing.push(S::ChatCommand(p::ChatCommand {
                     command: "trigger mx set 3".into(),
                 }));
@@ -884,7 +1063,8 @@ impl Player {
             return;
         }
         if self.auto_join && self.tick >= self.join_after {
-            self.auto_join = false;
+            // The server ignores this while it prepares the field or finishes a match. Ask again.
+            self.join_after = self.tick + 100;
             let _ = self.intent(&format!("entry-{}", self.tick), Kind::Join, None, None);
         }
         if self.armed && self.in_world() && self.last_health > 0. {
@@ -1146,6 +1326,7 @@ impl Player {
         } else {
             self.velocity[1] = 0.;
         }
+        let before = self.pos;
         for i in [0, 2] {
             let p = axis(self.pos, i, self.velocity[i] + wish[i]);
             if !self.map.collision(p) {
@@ -1154,6 +1335,16 @@ impl Player {
                 self.pos = axis(p, 1, 0.5);
             }
             self.velocity[i] *= if ground { 0.54 } else { 0.91 };
+        }
+        // A hand-steered player who runs into something stops and is told so.
+        if self.walking && self.destination.is_some() {
+            let moved = (self.pos[0] - before[0]).hypot(self.pos[2] - before[2]);
+            self.stuck = if moved < 0.02 && self.digging.is_none() { self.stuck + 1 } else { 0 };
+            if self.stuck > 12 {
+                self.walking = false;
+                self.destination = None;
+                self.note("something solid stopped your walk".into());
+            }
         }
         if self.pos[1] < 79.
             && (self.pos[0] - self.end()).abs() < 1.5

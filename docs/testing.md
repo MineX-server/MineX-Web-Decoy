@@ -45,6 +45,14 @@ The argument selects one to four players per team. A seed selects practice tacti
 
 For a human client smoke test, run `node tests/horizon.cjs` in a graphical session with `HORIZON_SRC` set. The test opens a real Horizon window, joins Blue, moves, switches to spectator and selects the wide camera. A headless Linux host can use `xvfb-run -a -s '-screen 0 1440x810x24 -nolisten tcp' node tests/horizon.cjs`.
 
+## Unclean stops
+
+```bash
+MC26_HOME=/path/to/minecraft-java-26.3 MX_PORT=26992 python3 tests/recovery.py
+```
+
+The test starts its own temporary server, scores once, saves, kills the server and starts it again with a different target. Both players must return to the lobby, start a new match at 0-0 and see the new target. Use a free port.
+
 ## Browser playback
 
 Provide Playwright for Node.js and Chromium. The tests default to `/usr/bin/chromium`. Set `CHROME` for another binary. Start `./arena.sh web` and a [broadcast](watch.md) or a 1280 × 720 replay. With both available the browser tests switching between them.
@@ -57,6 +65,10 @@ node tests/gather.cjs
 The first test decodes video and checks all three mobile layouts. The second mounts the Gather guide layout, opens a new tab and verifies the destination, opener and referrer. The production Gather build remains untouched.
 
 To check a [portable replay](watch.md#portable-replay), run `node tests/offline.cjs` after export. It denies network access, plays the video and navigates the local guides. It also checks seeking if a chapter begins at 16 seconds.
+
+## Pilot rig
+
+`python3 tests/pilot.py` checks the [controlled pilot](pilot.md) without a model or a game server.
 
 ## Player, invited agent and spectator together
 

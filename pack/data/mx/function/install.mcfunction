@@ -16,6 +16,7 @@ scoreboard objectives add mxHits minecraft.custom:minecraft.damage_dealt
 scoreboard objectives add mxGoals dummy
 scoreboard objectives add mxFalls dummy
 scoreboard objectives add mxWait dummy
+scoreboard objectives add mxBoot dummy
 team add mxBlue {text:"Blue",color:"aqua"}
 team add mxRed {text:"Red",color:"red"}
 team modify mxBlue color aqua
@@ -45,6 +46,8 @@ time set 5000
 setworldspawn 0 80 0
 forceload add -64 -32 63 31
 scoreboard players set #size mxSys 0
+scoreboard players add #boot mxSys 1
+# The only match target. Every client, page and controller reads it from the server.
 scoreboard players set #limit mxSys 5
 scoreboard players set #reload mxSys 70
 scoreboard players set #seconds mxSys 900
@@ -54,7 +57,9 @@ scoreboard players set #tick mxSys 0
 scoreboard players set #since mxSys 0
 scoreboard players set Blue mxScore 0
 scoreboard players set Red mxScore 0
+scoreboard players operation Target mxScore = #limit mxSys
 scoreboard players display name Blue mxScore {text:"◆ Blue",color:"aqua"}
 scoreboard players display name Red mxScore {text:"◆ Red",color:"red"}
+scoreboard players display name Target mxScore {text:"First to",color:"yellow"}
 scoreboard objectives setdisplay sidebar mxScore
 schedule function mx:prepare 1s replace

@@ -135,12 +135,15 @@ async function run() {
     console.log('Camera started', id)
     let selected,
       lastScore = [0, 0],
+      target = null,
       activeSince = 0
     while (!closing) {
       const state = await game.command('state')
       if (state.screen !== 'playing') throw Error('Spectator disconnected')
       const line = (await game.command('messages 1')).actionbar || ''
       const score = line.match(/^Blue\s+(\d+)\s+(\d{1,2}:\d{2}|FINAL)\s+(\d+)\s+Red\b/)
+      const rule = line.match(/First to (\d+)$/)
+      if (rule) target = Number(rule[1])
       const stage = score
         ? score[2] === 'FINAL'
           ? 'Final'
@@ -177,6 +180,7 @@ async function run() {
         live: ready(stream, id),
         stage,
         score: lastScore,
+        target,
         clock: score?.[2] || '',
         camera: positions[selected]
       })

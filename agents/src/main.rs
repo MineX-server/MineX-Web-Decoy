@@ -184,7 +184,8 @@ fn run() -> Result<(), String> {
     let dir = bin
         .parent()
         .ok_or("Missing executable directory")?
-        .join(".seats");
+        .join(".seats")
+        .join(net::port()?.to_string());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut leases = Vec::new();
     for name in &names {

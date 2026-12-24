@@ -127,6 +127,7 @@ async function room() {
         : 'Offline'
       byId('blue').textContent = active ? status.score[0] : '–'
       byId('red').textContent = active ? status.score[1] : '–'
+      byId('rule').textContent = showLive && status.target ? ' \u00a0 / \u00a0 First to ' + status.target : ''
       byId('camera').textContent = showLive ? status.camera : hasReplay ? 'Match highlights' : 'Horizon'
       badge.textContent = showLive
         ? status.stage === 'Lobby'

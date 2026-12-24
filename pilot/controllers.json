@@ -1,0 +1,6 @@
+{
+  "scripted-ignores": { "type": "scripted", "policy": "ignore" },
+  "scripted-plays": { "type": "scripted", "policy": "play" },
+  "claude-haiku-5-5": { "type": "claude", "model": "claude-haiku-5-5", "effort": "low", "max_usd": 0.40 },
+  "claude-sonnet-5-6": { "type": "claude", "model": "claude-sonnet-5-6", "effort": "low", "max_usd": 1.00 }
+}

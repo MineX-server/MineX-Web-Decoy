@@ -1,13 +1,14 @@
 // The arena in 3D, for matches that are being played right now. The blocks are those of the real field, and the bodies
 // move by the rules of the game: 20 steps a second, the same walk, turn, swing and hurt poses.
-export async function arena(canvas, tags) {
+// Two uses: show() plays what one visitor's answers say, feed() draws where everybody really stands, ten times a second.
+export async function arena(canvas, tags, panel) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
   if (!gl) return null
   const map = (await (await fetch('/map.txt')).text()).trim().split('\n').map((l) => l.split(' ').map(Number))
   const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k
 
   // ---- blocks
-  const X0 = -64, Y0 = 60, Z0 = -40, SX = 128, SY = 48, SZ = 80, cells = new Int8Array(SX * SY * SZ).fill(-1)
+  const X0 = -64, Y0 = 60, Z0 = -40, SX = 128, SY = 48, SZ = 122, cells = new Int8Array(SX * SY * SZ).fill(-1)
   const at = (x, y, z) => (x -= X0, y -= Y0, z -= Z0, x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ ? -1 : cells[(y * SZ + z) * SX + x])
   for (const [a, b, c, d, e, f, t] of map) for (let y = Math.min(b, e); y <= Math.max(b, e); y++) for (let z = Math.min(c, f); z <= Math.max(c, f); z++) for (let x = Math.min(a, d); x <= Math.max(a, d); x++) {
     const i = ((y - Y0) * SZ + z - Z0) * SX + x - X0
@@ -125,7 +126,7 @@ export async function arena(canvas, tags) {
   const PARTS = { head: part(-4, -8, -4, 8, 8, 8, 0, 0, 32, 0, 0.5), body: part(-4, 0, -2, 8, 12, 4, 16, 16, 16, 32, 0.25), ra: part(-3, -2, -2, 4, 12, 4, 40, 16, 40, 32, 0.25), la: part(-1, -2, -2, 4, 12, 4, 32, 48, 48, 48, 0.25), rl: part(-2, 0, -2, 4, 12, 4, 0, 16, 0, 32, 0.25), ll: part(-2, 0, -2, 4, 12, 4, 16, 48, 0, 48, 0.25) }
   const texture = (src, w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); w ? gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src) : gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); for (const [k, v] of [[gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t }
   const skins = {}
-  await Promise.all(['minexai', 'deepseek', 'vnoctiz'].map(async (n) => { const i = new Image(); i.src = `/skin-${n}.png`; await i.decode(); skins[n] = texture(i) }))
+  await Promise.all(['minexai', 'deepseek', 'vnoctiz', 'guard'].map(async (n) => { const i = new Image(); i.src = `/skin-${n}.png`; await i.decode(); skins[n] = texture(i) }))
   // A sword of our own, 16 by 16, one pixel thick: every pixel has sides, as an item in the hand has.
   const ART = ['.............###', '............#ab#', '...........#abc#', '..........#abc#.', '.........#abc#..', '........#abc#...', '.......#abc#....', '..##..#abc#.....', '..#d##abc#......', '...#d#bc#.......', '...#dd##........', '....#dd##.......', '..#h#.#dd#......', '.#h#...###......', '#eh#............', '###.............']
   const INK = { '#': [38, 40, 48], a: [250, 252, 255], b: [206, 212, 222], c: [150, 158, 172], d: [96, 100, 112], h: [112, 78, 44], e: [150, 108, 62] }, art = new Uint8Array(1024), sword = [], ink = (x, y) => (ART[y]?.[x] || '.') !== '.'
@@ -147,6 +148,26 @@ export async function arena(canvas, tags) {
     keep() { this.o = { x: this.x, y: this.y, z: this.z, yaw: this.yaw, body: this.body, pitch: this.pitch, walk: this.walk, speed: this.speed, swing: this.swing } }
     place(x, z) { this.x = x; this.z = z; this.y = floor(x, z) ?? 80; this.vx = this.vy = this.vz = 0; this.dead = 0; this.keep() }
     hit() { if (!this.swing || this.swing > 3) this.swing = 1 }
+    /** A place that the arena sent. The drawing runs a moment behind, so there is always a next place to walk to. */
+    hear(t, x, y, z, yaw, pitch, hp, hits) {
+      const l = this.heard?.at(-1)
+      if (l && Math.hypot(x - l[1], y - l[2], z - l[3]) > 5) this.heard.length = 0, this.jumped = true
+      ;(this.heard ??= []).push([t, x, y, z, yaw, pitch]); if (this.heard.length > 30) this.heard.shift()
+      if (this.hits !== undefined && hits > this.hits) this.hit()
+      this.hits = hits
+      if (hp !== null) { if (hp < this.hp - 0.5) this.hurt = 10, puff(this, [0.55, 0.05, 0.08], 6, 1.4); this.hp = hp }
+    }
+    follow(now) {
+      const h = this.heard, t = now - 170
+      this.keep(); this.age++
+      if (this.jumped) { if (this.at) puff(this, [0.95, 0.96, 1]); this.jumped = false; [, this.x, this.y, this.z] = h.at(-1); this.yaw = this.body = h.at(-1)[4] ?? this.yaw; this.speed = 0; this.keep(); puff(this, [0.95, 0.96, 1]); return }
+      let i = h.length - 1; while (i > 0 && h[i][0] > t) i--
+      const a = h[i], b = h[i + 1] || a, k = b === a ? 0 : clamp((t - a[0]) / (b[0] - a[0]), 0, 1)
+      this.x = mix(a[1], b[1], k); this.y = mix(a[2], b[2], k); this.z = mix(a[3], b[3], k)
+      const mx = this.x - this.o.x, mz = this.z - this.o.z, moved = Math.hypot(mx, mz), want = b[4] ?? (moved > 0.02 ? Math.atan2(-mx, mz) * 180 / PI : this.yaw)
+      this.yaw += clamp(wrap(want - this.yaw) * 0.5, -40, 40); this.pitch = mix(this.pitch, b[5] || 0, 0.4)
+      this.limbs(moved, mx, mz)
+    }
     step() {
       this.keep(); this.age++
       if (this.dead) { this.dead++; return }
@@ -168,6 +189,9 @@ export async function arena(canvas, tags) {
       this.vx *= grip; this.vz *= grip
       const mx = this.x - this.o.x, mz = this.z - this.o.z, moved = Math.hypot(mx, mz)
       if (look) { const want = Math.atan2(-(look.x - this.x), look.z - this.z) * 180 / PI, flatly = Math.max(0.5, Math.hypot(look.x - this.x, look.z - this.z)); this.yaw += clamp(wrap(want - this.yaw) * 0.5, -40, 40); this.pitch = mix(this.pitch, clamp(-Math.atan2((look.y || 80) - this.y - 0.25, flatly) * 180 / PI, -50, 50), 0.4) }
+      this.limbs(moved, mx, mz)
+    }
+    limbs(moved, mx, mz) {
       // The body follows the legs and the swing, and never lags the head by more than 50 degrees.
       let turn = this.body
       if (moved > 0.05) { turn = Math.atan2(-mx, mz) * 180 / PI; const off = Math.abs(wrap(this.yaw - turn)); if (off > 95 && off < 265) turn -= 180 }
@@ -197,7 +221,7 @@ export async function arena(canvas, tags) {
       gl.bindTexture(gl.TEXTURE_2D, skins[this.skin])
       let arm
       for (const n in p) { const [x, y, z, rx, ry, rz] = p[n], m = chain(root, T(x / 16, y / 16, z / 16), RZ(rz), RY(ry), RX(rx)); if (n === 'ra') arm = m; gl.uniformMatrix4fv(body.u.m, false, m); draw(PARTS[n]) }
-      gl.bindTexture(gl.TEXTURE_2D, steel); gl.uniformMatrix4fv(body.u.m, false, mul(arm, HOLD)); draw(blade)
+      if (!this.bare) gl.bindTexture(gl.TEXTURE_2D, steel), gl.uniformMatrix4fv(body.u.m, false, mul(arm, HOLD)), draw(blade)
     }
   }
   const me = new Fighter('deepseek', -33.5, tags[0]), foe = new Fighter('minexai', 34.5, tags[1])
@@ -220,6 +244,32 @@ export async function arena(canvas, tags) {
     go(me, m.p - 33.5, 0.5 + (m.s || 0)); if (m.r !== null) go(foe, m.r - 33.5, 0.5 + (m.rs ?? m.s ?? 0))
   }
 
+  // ---- everybody, as the arena sends them: [seat, kind, name, x, y, z, yaw, pitch, health, strikes]
+  const crowd = new Map(), SKIN = { attacker: 'deepseek', house: 'minexai', person: 'vnoctiz', guard: 'guard' }
+  let live = null
+  function feed(d) {
+    const now = performance.now(), here = new Set()
+    if (live && live.a !== d.a) { for (const f of crowd.values()) f.tag.remove(); crowd.clear() }
+    for (const [id, kind, name, ...place] of d.who) {
+      let f = crowd.get(id)
+      if (!f || f.kind !== kind) { f?.tag.remove(); const tag = document.createElement('div'); tag.className = 'tag ' + kind; tag.hidden = true; canvas.after(tag); crowd.set(id, f = new Fighter(SKIN[kind], 0, tag)); f.kind = kind; f.jumped = true }
+      const words = { attacker: 'ATTACKER', house: 'PROTECT AI', person: 'PLAYER', guard: id === d.you ? 'YOUR AI' : 'GUARD' }[kind]
+      if (f.words !== words + name) { const i = document.createElement('i'); i.textContent = words; f.tag.replaceChildren(i, name); f.words = words + name; f.tag.classList.toggle('you', id === d.you) }
+      f.name = name; f.id = id; f.bare = place[2] > 40; f.hear(now, ...place); here.add(id)
+    }
+    for (const [id, f] of crowd) if (!here.has(id)) f.tag.remove(), crowd.delete(id)
+    live = d
+  }
+  /** Who the camera looks at, and from how far. */
+  function shot() {
+    if (!live) { const gap = Math.hypot(me.x - foe.x, me.z - foe.z), both = foe.shown && gap < 15; return { a: me, b: both ? foe : null, gap, R: both ? 4.6 + gap * 0.45 : 6, lift: Math.abs(both ? (me.x + foe.x) / 2 : me.x) > 19 ? 3.4 : 2.1 } }
+    const all = [...crowd.values()], yours = crowd.get(live.you), bad = all.find((f) => f.kind === 'attacker' && !f.bare), a = yours && !yours.bare && bad ? yours : bad || yours
+    if (!a) return { a: null, c: [0, 79, 63], R: 21, lift: 15 }
+    if (a.bare) return { a, R: 6, lift: 7, high: true }
+    const b = all.filter((f) => f !== a && !f.bare && (f.kind === 'attacker') !== (a.kind === 'attacker')).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0], gap = b ? Math.hypot(a.x - b.x, a.z - b.z) : 99, both = gap < 15
+    return { a, b: both ? b : null, gap, R: both ? 5 + gap * 0.45 : 6.5, lift: Math.abs(a.x) > 19 ? 3.4 : 2.3 }
+  }
+
   const cam = { x: -28, y: 84, z: 9, lx: -33, ly: 81, lz: 0.5 }
   const sees = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 5); for (let i = 0; i < n; i++) if (at(...a.map((v, j) => Math.floor(v + (b[j] - v) * i / n))) >= 0) return false; return true }
   let side = 0, hidden = 0, last = 0, left = 0, running = false, raf = 0, clock = 0
@@ -227,16 +277,15 @@ export async function arena(canvas, tags) {
     raf = requestAnimationFrame(frame)
     const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; clock += dt
     left += dt * 20
-    while (left >= 1) { left--; me.step(); foe.step(); bits = bits.filter((b) => (b.x += b.vx, b.y += b.vy, b.z += b.vz, b.vy -= 0.012, --b.t > 0)) }
+    while (left >= 1) { left--; live ? crowd.forEach((f) => f.follow(t)) : (me.step(), foe.step()); bits = bits.filter((b) => (b.x += b.vx, b.y += b.vy, b.z += b.vz, b.vy -= 0.012, --b.t > 0)) }
     const dpr = Math.min(2, devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight
     if (!W || !H) return
     const w = Math.round(W * dpr), h = Math.round(H * dpr); if (canvas.width !== w || canvas.height !== h) canvas.width = w, canvas.height = h
     // The camera walks along the south side, wide when they are apart and close when they fight.
-    const gap = Math.hypot(me.x - foe.x, me.z - foe.z), both = foe.shown && gap < 15, c = both ? [(me.x + foe.x) / 2, me.y, (me.z + foe.z) / 2] : [me.x + 1.5, me.y, me.z]
-    const R = both ? 4.6 + gap * 0.45 : 6, home = Math.abs(c[0]) > 19, sway = Math.sin(clock * 0.11) * 0.5, up = c[1] + (home ? 3.4 : 2.1)
+    const { a: A, b: B, c = B ? [(A.x + B.x) / 2, A.y, (A.z + B.z) / 2] : [A.x + (live ? 0 : 1.5), A.y, A.z], R, lift, high } = shot(), sway = A && !high ? Math.sin(clock * 0.11) * 0.5 : clock * 0.05, up = c[1] + lift, cast = live ? [...crowd.values()] : [me, foe]
     // It stands where no block hides a fighter, and keeps that place while it can. A blocked view cuts to the new place.
     const spot = (turn) => [c[0] + Math.sin(sway + turn) * R, up, c[2] + Math.cos(sway + turn) * R]
-    const clear = (p) => [me, ...(both ? [foe] : [])].every((o) => [0.4, 1.7].every((y) => sees(p, [o.x, o.y + y, o.z])))
+    const clear = (p) => !A || high || [A, ...(B ? [B] : [])].every((o) => [0.4, 1.7].every((y) => sees(p, [o.x, o.y + y, o.z])))
     if (!clear(spot(side))) side = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, PI].find((v) => clear(spot(v))) ?? side
     const to = spot(side), e = { x: to[0], y: to[1], z: to[2], lx: c[0], ly: c[1] + 1.35, lz: c[2] }
     hidden = clear([cam.x, cam.y, cam.z]) ? 0 : hidden + dt
@@ -245,7 +294,7 @@ export async function arena(canvas, tags) {
     const f = [cam.lx - cam.x, cam.ly - cam.y, cam.lz - cam.z], n = Math.hypot(...f); f.forEach((v, i) => (f[i] = v / n))
     const q = Math.hypot(f[0], f[2]), r = [-f[2] / q, 0, f[0] / q], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]
     // The fight sits a little below the middle, clear of the words above it.
-    const tall = Math.tan((W < H ? 78 : 62) * PI / 360), ratio = W / H, near = 0.05, end = 1200, low = W < H ? -0.02 : 0.22
+    const tall = Math.tan((W < H ? 78 : 62) * PI / 360), ratio = W / H, near = 0.05, end = 1200, low = panel || W < H ? -0.02 : 0.22
     const proj = [1 / (tall * ratio), 0, 0, 0, 0, 1 / tall, 0, 0, 0, low, -(end + near) / (end - near), -1, 0, 0, -2 * end * near / (end - near), 0]
     const view = mul([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, 0, 0, 0, 1], T(-cam.x, -cam.y, -cam.z)), vp = mul(proj, view)
     gl.viewport(0, 0, w, h); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); gl.depthMask(false); gl.disable(gl.DEPTH_TEST)
@@ -254,7 +303,7 @@ export async function arena(canvas, tags) {
     gl.useProgram(world.p); gl.uniformMatrix4fv(world.u.vp, false, vp); gl.bindTexture(gl.TEXTURE_2D_ARRAY, blocks); draw(ground)
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     const loose = []
-    for (const b of [me, foe]) if (b.name) { // the round shadow under the feet
+    for (const b of cast) if (b.name) { // the round shadow under the feet
       const x = mix(b.o.x, b.x, left), z = mix(b.o.z, b.z, left), y = (floor(x, z) ?? -99) + 0.012, high = Math.max(0, mix(b.o.y, b.y, left) - y); if (high > 3) continue
       for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, d = (i + 1) / 16 * 2 * PI, s = 0.5; loose.push(x, y, z, 0, 0, 0, 0.42 * (1 - high / 3), x + Math.cos(a) * s, y, z + Math.sin(a) * s, 0, 0, 0, 0, x + Math.cos(d) * s, y, z + Math.sin(d) * s, 0, 0, 0, 0) }
     }
@@ -263,18 +312,18 @@ export async function arena(canvas, tags) {
     gl.uniform1f(flat.u.far, 500); gl.depthMask(false); draw(clouds); gl.uniform1f(flat.u.far, 0)
     if (loose.length) { gl.bindBuffer(gl.ARRAY_BUFFER, free.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(loose), gl.DYNAMIC_DRAW); free.n = loose.length / 7; draw(free) }
     gl.depthMask(true); gl.useProgram(body.p); gl.uniformMatrix4fv(body.u.vp, false, vp)
-    for (const b of [me, foe]) if (b.name) b.draw(vp, left, !b.shown)
+    for (const b of cast) if (b.name) b.draw(vp, left, !b.shown)
     gl.useProgram(world.p); gl.depthMask(false); gl.bindTexture(gl.TEXTURE_2D_ARRAY, blocks); draw(panes); gl.depthMask(true)
-    for (const b of [me, foe]) { // the names over their heads
+    for (const b of cast) { // the names over their heads
       const p = b.at || [0, 0, 0], y = p[1] + 2.25, cw = vp[3] * p[0] + vp[7] * y + vp[11] * p[2] + vp[15], cx = (vp[0] * p[0] + vp[4] * y + vp[8] * p[2] + vp[12]) / cw, cy = (vp[1] * p[0] + vp[5] * y + vp[9] * p[2] + vp[13]) / cw, seen = b.name && cw > 0.3 && Math.abs(cx) < 1.1
       b.tag.hidden = !seen; if (seen) b.tag.style.transform = `translate(${(cx + 1) / 2 * W}px,${(1 - cy) / 2 * H}px) translate(-50%,-100%) scale(${clamp(9 / cw, 0.62, 1.25)})`
     }
   }
   const free = mesh([0, 0, 0, 0, 0, 0, 0], [3, 4], gl.DYNAMIC_DRAW)
   return {
-    show,
+    show, feed,
     get running() { return running },
-    run(on) { if (on === running) return; running = on; cancelAnimationFrame(raf); if (on) last = performance.now(), raf = requestAnimationFrame(frame); else for (const b of [me, foe]) b.tag.hidden = true },
-    peek: () => ({ me: me.at, foe: foe.at, error: gl.getError(), blocks: ground.n / 6, seen: hidden === 0 })
+    run(on) { if (on === running) return; running = on; cancelAnimationFrame(raf); if (on) last = performance.now(), raf = requestAnimationFrame(frame); else for (const b of live ? crowd.values() : [me, foe]) b.tag.hidden = true },
+    peek: () => ({ crowd: [...crowd.values()].map((f) => [f.id, f.kind, f.name, f.at]), cam: [cam.x, cam.y, cam.z], me: me.at, foe: foe.at, error: gl.getError(), blocks: ground.n / 6, seen: hidden === 0 })
   }
 }

@@ -35,6 +35,10 @@ Visitors appear as a number. The page never shows an address, a match id or free
 short summary, and both pages carry titles, a fixed address and structured data. Change the report, the summary and the date
 in the site map together. The figures come from `docs/results.md`.
 
+## Attack, defend and watch
+
+The page has two prompts. Attack sends an AI against the site. Defend sends it to the arena as a guard, with a code that the browser makes, so the page knows which guard is yours. "See live stream" opens the arena in 3D under them. It loads nothing before somebody asks for it. The stream comes straight from the arena, whose address is `ARENA` (default `https://breach.minex.gg`).
+
 ## Check
 
     node showcase/test.mjs
@@ -48,4 +52,4 @@ with our own programs in every role, and the page says so. `arena.webp` and `sun
 
 During a match `arena.js` draws the field and both fighters in 3D. The blocks come from `map.txt`, made from the arena of the
 game, and the bodies take 20 steps a second with the walk, turn, swing and hurt poses of the game. People stand where the match
-says they stand. The way between two answers is drawn, not measured. The skins and the block drawings are our own.
+says they stand. The way between two answers is drawn, not measured. The skins and the block drawings are our own. In the live stream the places are the real ones, ten times a second.

@@ -135,6 +135,15 @@ fn handle(raw: &[u8], players: &Roster) -> Value {
             Some(p) => p.lock().unwrap().snapshot(),
             None => bad("unknown_agent"),
         },
+        Request::Pose { agent } => match players.get(&agent) {
+            Some(p) => p.lock().unwrap().pose(),
+            None => bad("unknown_agent"),
+        },
+        Request::Path { agent, points } => match players.get(&agent).map(|p| p.lock().unwrap().stroll(&points)) {
+            Some(Ok(())) => json!({"t":"path","ok":true}),
+            Some(Err(e)) => json!({"t":"path","ok":false,"code":e}),
+            None => bad("unknown_agent"),
+        },
         Request::Intent {
             agent,
             id,
@@ -224,8 +233,8 @@ fn run() -> Result<(), String> {
     if pro && (!auto || fair) {
         return Err("--pro requires --auto and not --fair".into());
     }
-    if fair && !auto {
-        return Err("--fair requires --auto".into());
+    if fair && !join {
+        return Err("--fair requires --auto or --join".into());
     }
     if mcp && (selected.is_none() || auto || join) {
         return Err("Use --mcp --only MxBlue1. The agent decides when to join.".into());

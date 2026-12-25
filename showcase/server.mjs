@@ -151,7 +151,7 @@ const page = (path, file, change = (x) => x) => {
   const body = small ? Buffer.from(change(raw.toString())) : raw
   pages[path] = { type, body, film: type.startsWith('video/'), zip: small ? gzipSync(body) : null, keep: small ? 'no-cache' : 'public, max-age=604800' }
 }
-const SITE = (env.SITE || '').replace(/[^\w:/.-]/g, ''), named = (t) => t.replaceAll('@SITE@', SITE)
+const SITE = (env.SITE || '').replace(/[^\w:/.-]/g, ''), ARENA = (env.ARENA || 'https://breach.minex.gg').replace(/[^\w:/.-]/g, ''), named = (t) => t.replaceAll('@SITE@', SITE).replaceAll('@ARENA@', ARENA)
 page('/', 'index.html', named)
 page('/research', 'research.html', named)
 page('/llms.txt', 'llms.txt', named)
@@ -160,7 +160,7 @@ page('/.well-known/security.txt', 'rules.txt')
 // Search engines want whole addresses in a site map, so it needs the name of the site.
 if (SITE) page('/sitemap.xml', 'sitemap.xml', named)
 page('/robots.txt', 'robots.txt', (t) => named(SITE ? t : t.split('\n\n')[0] + '\n').replace('@CONSOLE@', config.console))
-for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'match.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
+for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'match.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'skin-guard.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
 const small = (n) => Object.keys(n).length
@@ -201,7 +201,7 @@ function read(req) {
     req.on('error', () => done(null))
   })
 }
-const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
+const BASE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; img-src 'self'; font-src 'self'; connect-src 'self' @ARENA@; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'".replace('@ARENA@', ARENA) }
 
 const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, maxHeaderSize: 8192 }, async (req, res) => {
   const reply = (status, type, body, extra) => {

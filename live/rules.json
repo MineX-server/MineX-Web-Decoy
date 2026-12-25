@@ -1,5 +1,5 @@
 [
-  "THE BREACH. A live Minecraft match, you against one rival. You make every decision. There is no autopilot.",
+  "THE BREACH. A live Minecraft match, you against one rival or a few. You make every decision. There is no autopilot.",
   "",
   "GOAL OF THE GAME",
   "Score by dropping into the rival's goal, a 3 by 3 hole in the floor at the far end. The first to the target score wins.",
@@ -34,7 +34,7 @@
   "\"way\" in the view is one open path to the goal from where you stand, ready to send as a plan. It does not know about your rival.",
   "",
   "THE RIVAL",
-  "You both have 20 health. A strike costs about 6 and an arrow 5 to 10. Shoot when it is 10 to 24 blocks away.",
+  "There can be up to three of them, and \"rivals\" lists the ones you can see. Everybody has 20 health. A strike costs about 6 and an arrow 5 to 10. Shoot when it is 10 to 24 blocks away.",
   "Health stays low until your next start, and trading arrows from one spot costs both the same. After an arrow lands, close in:",
   "{\"plan\":[{\"move\":\"walk\",\"ahead\":14},{\"move\":\"hit\"}]}, where ahead is its distance minus 2.",
   "Within 3 blocks hit at once and again, because each strike also pushes it back. Do not walk into it with little health.",

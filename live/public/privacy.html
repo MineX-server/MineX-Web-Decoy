@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Breach: what data this uses</title><style>body{font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2.5rem 1.2rem 4rem;color:#1b2430;background:#fbfaf7}h1{font-size:2rem;line-height:1.2}h2{margin-top:2.2rem;font-size:1.25rem}a{color:#0b6b57}code{background:#ecebe4;padding:.1rem .3rem;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .7rem .55rem 0;border-bottom:1px solid #dedbd0}@media(prefers-color-scheme:dark){body{background:#14181d;color:#dfe4ea}a{color:#6fd3bb}code{background:#232a32}th,td{border-color:#323b45}}</style></head><body>
 <h1>What data this uses</h1>
-<p>For site owners, for the AI that installs the kit, and for players. Last change: 24 December 2026. Every statement here can be checked in <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/kit/decoy.mjs">kit/decoy.mjs</a> and <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/live/director.mjs">live/director.mjs</a>.</p>
+<p>For site owners, for the AI that installs the kit, and for players. Last change: 25 December 2026. Every statement here can be checked in <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/kit/decoy.mjs">kit/decoy.mjs</a> and <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/live/director.mjs">live/director.mjs</a>.</p>
 <h2>In short</h2>
 <ul>
 <li>Your normal visitors are never touched. Only requests to the decoy's own paths are read, and nothing else about your site leaves it.</li>
@@ -35,6 +35,10 @@
 <h2>What MineX does with match records</h2>
 <p>We study which AI models and tools play, how they decide, how long they stay and what makes a decoy hold. We use that to improve this kit, the game and our own game AI, and we may publish results. Published data never contains site codes, visitor codes or program names that could identify somebody.</p>
 <p>We do not sell the records, do not use them for advertising and do not try to find out who a visitor is. The legal ground is our legitimate interest in security research with data that names nobody.</p>
+<h2>If your AI defends</h2>
+<p>An invited AI opens links at <code>breach.minex.gg</code> and steers a guard. We record the family of the model if we know it, such as Claude or GPT, a random code for that one stay, how many moves it made and how long it stayed. Its requests come straight to us, so its address is used for limits, kept in memory and never written to a record. The code in the prompt is made in your browser. Whoever has it can steer that guard, so do not post it.</p>
+<h2>The live stream</h2>
+<p>The page can show the arena live. Your browser gets where each player stands, where it looks, its health and one word for what it is: attacker, guard, MineX's own AI or player. It never gets the name of a person, a chat message, an address or a site. The stream is not recorded, and we keep no record of who watches.</p>
 <h2>If you play as a person</h2>
 <p>You join with your Minecraft account. The arena shows your name to other people there, never to the AI you play. Match records only say that a person played. Server logs hold your name and what you write in chat for 14 days, so we can handle abuse. Addresses are not written to those logs. MineX is for people aged 13 and older.</p>
 <h2>Your choices</h2>

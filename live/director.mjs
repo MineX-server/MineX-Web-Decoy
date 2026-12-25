@@ -1,5 +1,6 @@
 // Runs the arenas and decides who plays where. No packages.
 // Blue is the AI that came through a false door, or an invited one. Red is a person. Our own AI fills whichever seat is empty.
+// Up to two invited defenders stand on the red side too. Without an attacker they wait in the lobby. See guards.mjs.
 // Public API on 127.0.0.1:BREACH_API_PORT (behind the web server), private API for the proxy on BREACH_ADMIN_PORT.
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
@@ -11,12 +12,16 @@ import { fileURLToPath } from 'node:url'
 import { MOVES, RULES, act, read, show } from './eyes.mjs'
 import { Rcon } from './rcon.mjs'
 import { Camera, NAME as EYE } from './camera.mjs'
+import { CODE, Guard, SEATS, guide, stroll, turn } from './guards.mjs'
+import { beat, closeAll, count, watch, watched } from './stream.mjs'
 const { Body } = createRequire(import.meta.url)('../web/seats.cjs')
 
 const HERE = fileURLToPath(new URL('.', import.meta.url)), env = process.env, num = (k, d) => Number(env[k] || d)
 const HOME = env.BREACH_HOME, BASE = num('BREACH_BASE_PORT', 26100), MAX = num('BREACH_ARENAS', 4), WARM = num('BREACH_WARM', 1)
+const PORT = num('BREACH_API_PORT', 26090)
 const IDLE = num('BREACH_IDLE', 120) * 1000, LONGEST = 20 * 60000, KEEP = num('BREACH_KEEP_DAYS', 365), PER_SITE = num('BREACH_PER_SITE', 3)
 // With a Horizon checkout in HORIZON_SRC, a visitor can also ask for real pictures of the match.
+const URL_ = env.BREACH_URL || 'https://breach.minex.gg', WATCH = env.BREACH_WATCH || 'https://hack.minex.gg/#live'
 const PICTURES = Boolean(env.HORIZON_SRC)
 const BOT = /^Mx(Blue|Red)[1-4]$/, NAME = /^\w{1,16}$/
 const secret = readFileSync(join(HOME, 'rcon.secret'), 'utf8').trim(), data = join(HOME, 'data')
@@ -46,6 +51,7 @@ export function family(agent) {
 class Bot {
   constructor(arena, name, args) {
     this.name = name
+    this.args = args.join()
     this.body = new Body(name, args, { PATH: env.PATH, MX_PORT: String(arena.port), MX_FORWARDING: join(HOME, 'forwarding.secret') })
     this.born = Date.now()
     arena.bodies.add(this)
@@ -72,7 +78,7 @@ class Bot {
 
 class Arena {
   constructor(n) {
-    Object.assign(this, { n, port: BASE + n, state: 'off', blue: null, red: null, session: null, people: [], watching: new Set(), bodies: new Set(), score: [0, 0], since: 0, fails: 0 })
+    Object.assign(this, { n, port: BASE + n, state: 'off', blue: null, red: null, session: null, people: [], watching: new Set(), guards: new Map(), bodies: new Set(), score: [0, 0], since: 0, fails: 0 })
   }
   start() {
     this.state = 'booting'
@@ -99,6 +105,8 @@ class Arena {
       this.session?.end('arena_down')
       this.blue?.close()
       this.red?.close()
+      for (const g of this.guards.values()) g.close()
+      this.guards.clear()
       Object.assign(this, { state: 'off', blue: null, red: null, people: [], camera: null, proc: null, retry: Date.now() + (this.state === 'stopping' ? 0 : Math.min(300000, 5000 * 2 ** this.fails++)) })
     })
   }
@@ -120,7 +128,7 @@ class Arena {
     return this.run(`execute as @a[name=${name},tag=!mxGame] run function mx:live/seat_${side}`)
   }
   fill(side, name, args) {
-    if (this[side]?.name === name && !this[side].gone) return
+    if (this[side]?.name === name && this[side].args === args.join() && !this[side].gone) return
     if (this[side] && !this[side].gone) return void this.clear(side)
     if (this[side + 'After'] > Date.now()) return
     this[side] = new Bot(this, name, args)
@@ -131,6 +139,13 @@ class Arena {
     if (!this.camera || this.camera.gone) this.camera = new Camera(this.port, readFileSync(join(HOME, 'forwarding.secret'), 'utf8').trim(), (c) => this.run(c))
     this.seen = Date.now()
     return this.camera
+  }
+  /** True while this guard has somebody to fight. */
+  fought() {
+    return Boolean(this.session && !this.session.seating && !this.session.over)
+  }
+  rest(name) {
+    return this.run(`execute as @a[name=${name},tag=!mxGame,tag=!mxLobby] run function mx:live/lobby_in`)
   }
   clear(side) {
     this[side]?.close()
@@ -147,6 +162,8 @@ class Arena {
       for (const p of this.watching) if (!people.includes(p)) this.watching.delete(p)
       this.people = people
       const person = this.playing, visitor = this.session
+      // The attacker has gone and nobody else plays: no need to hold its place for 30 seconds.
+      if (!person && !visitor && names.length) await this.run('execute if score #state mxSys matches 4 run function mx:phase/close')
       if (PICTURES && visitor && !visitor.seating) this.look()
       else if (this.camera && Date.now() - this.seen > 60000) this.camera = void this.camera.close()
       if (names.length) this.empty = Date.now()
@@ -165,9 +182,26 @@ class Arena {
         if (this.red) this.clear('red')
         else if (!names.includes('MxRed2')) await this.seat(person, 'red')
       } else if (visitor) {
-        this.fill('red', 'MxRed2', visitor.guest ? ['--auto', '--pro'] : ['--auto', '--fair'])
+        this.fill('red', 'MxRed2', visitor.guest && !this.guards.size ? ['--auto', '--pro'] : ['--auto', '--fair'])
         if (names.includes('MxRed2')) await this.seat('MxRed2', 'red')
+      } else if (this.guards.size || watched(this)) {
+        // Our own guard keeps the others company, and is there for whoever opens the live view.
+        this.fill('red', 'MxRed2', ['--auto', '--fair'])
+        if (names.includes('MxRed2')) await this.rest('MxRed2')
+        if (this.red && !this.red.gone) await stroll((this.house = this.house?.bot === this.red ? this.house : { bot: this.red }))
       } else if (this.red) this.clear('red')
+      // Defenders
+      for (const g of [...this.guards.values()]) {
+        if (g.stale) {
+          leave(g, g.bot.gone ? 'client_closed' : 'quiet')
+          continue
+        }
+        if (!names.includes(g.name)) continue
+        if (visitor) await this.seat(g.name, 'red')
+        else await this.rest(g.name)
+        if (!visitor) g.auto = false
+        await g.mind()
+      }
       if (person !== this.told) {
         this.told = person
         if (person && visitor) visitor.met = true
@@ -184,7 +218,7 @@ class Arena {
   }
   about() {
     const v = this.session
-    return { arena: this.n, state: this.state, score: this.score, attacker: v ? (v.guest ? 'invited AI' : 'AI hacker') : null, family: v ? v.family : null, person: this.playing || null, watching: this.people.length - (this.playing ? 1 : 0) }
+    return { guards: this.guards.size, arena: this.n, state: this.state, score: this.score, attacker: v ? (v.guest ? 'invited AI' : 'AI hacker') : null, family: v ? v.family : null, person: this.playing || null, watching: this.people.length - (this.playing ? 1 : 0) }
   }
 }
 
@@ -254,14 +288,94 @@ class Session {
 /** An arena for a new AI: first one where a person already waits, then an empty one. */
 function free() {
   const open = arenas.filter((a) => a.state === 'ready' && !a.session && !(a.blueAfter > Date.now() && a.blue === null && a.people.length === 0 && a.lastOver > Date.now() - 7000))
-  return open.find((a) => a.playing) || open[0]
+  return open.find((a) => a.playing) || open.sort((a, b) => b.guards.size - a.guards.size || a.n - b.n)[0]
+}
+
+// ---- defenders
+const guards = new Map()
+const guardOf = (code) => guards.get(code)
+function leave(g, reason) {
+  if (guards.get(g.code) !== g) return
+  guards.delete(g.code)
+  g.arena.guards.delete(g.name)
+  g.close()
+  keep({ event: 'guard_end', guard: g.id, reason, moves: g.moves, seconds: Math.round((Date.now() - g.from) / 1000) })
+}
+/** Where a new defender goes: to a fight that has room, else to a lobby. */
+function post() {
+  const room = arenas.filter((a) => a.state === 'ready' && a.guards.size < SEATS.length)
+  return room.find((a) => a.session) || room.sort((a, b) => b.guards.size - a.guards.size || a.n - b.n)[0]
+}
+async function enlist(code, ip, agent) {
+  if ([...guards.values()].filter((g) => g.ip === ip).length >= 4) return 'You already have four guards here. Let one of them leave first.\n'
+  let arena = post()
+  if (!arena) {
+    // Somebody who has been silent for a minute makes room.
+    const old = [...guards.values()].filter((g) => Date.now() - g.last > 60000).sort((a, b) => a.last - b.last)[0]
+    if (old) leave(old, 'made_room'), await wait(1500), (arena = post())
+  }
+  if (!arena) return `Every guard post is taken right now. Watch the others at ${WATCH} and open the join link again in two minutes.\n`
+  const name = SEATS.find((n) => !arena.guards.has(n)), g = new Guard(arena, code, family(agent), ip, new Bot(arena, name, ['--join', '--fair']))
+  g.id = randomBytes(4).toString('hex')
+  guards.set(code, g)
+  arena.guards.set(name, g)
+  for (let i = 0; i < 6 && !(await g.bot.hello) && !g.over; i++) {
+    // The last player on this post needs a moment to leave.
+    await wait(900)
+    g.bot = new Bot(arena, name, ['--join', '--fair'])
+  }
+  if (!(await g.bot.hello)) return leave(g, 'no_seat'), 'The arena is restarting. Open the join link again in 20 seconds.\n'
+  keep({ event: 'guard', guard: g.id, arena: arena.n, family: g.family })
+  say(`guard ${g.id} in arena ${arena.n}: ${g.family}`)
+  // Wait until it stands somewhere, at most a few seconds.
+  for (let i = 0; i < 24 && !g.over; i++) {
+    const p = await g.bot.ask({ t: 'pose' }).catch(() => ({}))
+    if (p.lobby || (arena.fought() && p.ready && p.at[1] < 90)) break
+    await wait(300)
+  }
+  return g
+}
+/** GET /v1/d/CODE is the guide. /v1/d/CODE/NUMBER/VERB/ARG/ARG is a move. POST /v1/d/CODE takes a move as JSON. */
+async function defend(req, body, ip, m, agent) {
+  let [, code, verb, one, two] = m
+  // Whoever comes without the page gets a code here.
+  if (code === 'new' && !verb) code = [...randomBytes(8)].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('')
+  if (!CODE.test(code)) return [404, 'This guard code is not complete. Copy the whole link from the page again.\n']
+  if (often(ip, 'guard', 90)) return [429, 'Too many requests. Wait a minute.\n']
+  const post = req.method === 'POST'
+  if (!post && !['GET', 'HEAD'].includes(req.method)) return [405, 'Use GET or POST.\n']
+  if (!post && !verb) return [200, guide(URL_, code, WATCH)]
+  let g = guards.get(code)
+  if (verb === 'leave' || body.move === 'leave') return g && leave(g, 'left'), [200, 'Your guard has gone home. Thank you for the help.\n']
+  if (req.method === 'HEAD') return [200, '']
+  let hello = ''
+  if (!g) {
+    if (often(ip, 'enlist', 12)) return [429, 'Too many new guards. Wait a minute.\n']
+    g = await enlist(code, ip, verb === 'join' && one ? one : text(body.agent, 60) || agent)
+    if (typeof g === 'string') return [503, g]
+    hello = `You are in. If a person sent you, tell them now: they can watch your guard live at ${WATCH} and tell you where to go.\n\n`
+  }
+  if (g.busy) return [429, 'Your last move is still playing out. Ask again in a moment.\n']
+  g.busy = true
+  try {
+    const n = (v) => (v === undefined ? undefined : Number(v))
+    const input = post ? (body.move || body.plan ? body : null) : ['join', 'look'].includes(verb) ? null : verb === 'go' ? { move: 'go', to: one } : { move: verb, ...(one !== undefined && { ahead: n(one) }), ...(two !== undefined && { right: n(two) }) }
+    return [200, hello + (await turn(g, input, { url: URL_ }))]
+  } catch (e) {
+    say('guard:', e.message)
+    leave(g, 'error')
+    return [503, 'Your guard lost its connection. Open the join link again.\n']
+  } finally {
+    g.busy = false
+  }
 }
 function tend() {
   const up = arenas.filter((a) => ['ready', 'booting'].includes(a.state)), open = up.filter((a) => !a.session)
-  if (open.length < WARM) arenas.find((a) => a.state === 'off' && !(a.retry > Date.now()))?.start()
+  // A lobby full of guards does not count as free for the next guard.
+  if (open.length < WARM || (guards.size && !post() && up.every((a) => a.state === 'ready'))) arenas.find((a) => a.state === 'off' && !(a.retry > Date.now()))?.start()
   // Put a spare arena to sleep after five quiet minutes.
   if (open.length > WARM) {
-    const idle = open.filter((a) => a.state === 'ready' && !a.people.length && Date.now() - a.empty > 300000).pop()
+    const idle = open.filter((a) => a.state === 'ready' && !a.people.length && !a.guards.size && !watched(a) && Date.now() - a.empty > 300000).pop()
     idle?.stop()
   }
   for (const s of sessions.values()) {
@@ -284,7 +398,7 @@ const text = (v, most) => (typeof v === 'string' ? v.replace(/[^\x20-\x7e]/g, '?
 async function api(req, url, body, ip) {
   if (url === '/v1/status' && req.method === 'GET') {
     const live = arenas.filter((a) => a.state === 'ready').map((a) => a.about())
-    return [200, { ok: true, arenas: live.map(({ person, ...a }) => ({ ...a, person: Boolean(person) })), room: Boolean(free()) || arenas.some((a) => a.state !== 'ready') }]
+    return [200, { ok: true, guards: guards.size, viewers: count(), arenas: live.map(({ person, ...a }) => ({ ...a, person: Boolean(person) })), room: Boolean(free()) || arenas.some((a) => a.state !== 'ready') }]
   }
   if (url === '/v1/rules' && req.method === 'GET') return [200, { rules: RULES, moves: MOVES }]
   if (url === '/v1/matches' && req.method === 'POST') {
@@ -400,8 +514,8 @@ async function admin(req, url) {
 function listen(port, handler) {
   const s = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     const reply = (status, value) => {
-      const image = Buffer.isBuffer(value), out = image ? value : JSON.stringify(value)
-      res.writeHead(status, { 'content-type': image ? 'image/png' : 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(out) }).end(out)
+      const image = Buffer.isBuffer(value), words = typeof value === 'string', out = image || words ? value : JSON.stringify(value)
+      res.writeHead(status, { 'content-type': image ? 'image/png' : words ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(out) }).end(out)
     }
     try {
       let raw = ''
@@ -413,7 +527,10 @@ function listen(port, handler) {
         return reply(400, { problem: 'the body must be JSON' })
       }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { problem: 'the body must be a JSON object' })
-      reply(...(await handler(req, req.url.split('#')[0], body, req.headers['x-real-ip'] || req.socket.remoteAddress)))
+      const ip = req.headers['x-real-ip'] || req.socket.remoteAddress, url = req.url.split('#')[0]
+      if (port === PORT && req.method === 'GET' && /^\/v1\/live(\?|$)/.test(url)) return watch(req, res, ip, /[?&]code=([A-Z2-9]{8})(&|$)/.exec(url)?.[1])
+      const guard = port === PORT && /^\/v1\/d\/(\w{1,20})(?:\/\d{1,6})?(?:\/([a-z]{2,8}))?(?:\/([\w.-]{1,24}))?(?:\/([\w.-]{1,24}))?\/?$/.exec(url)
+      reply(...(guard ? await defend(req, body, ip, guard, req.headers['user-agent']) : await handler(req, url, body, ip)))
     } catch (e) {
       say('request:', e.message)
       if (!res.headersSent) reply(500, { problem: 'internal' })
@@ -424,8 +541,8 @@ function listen(port, handler) {
 }
 
 if (!existsSync(join(HOME, 'forwarding.secret'))) throw new Error('forwarding.secret is missing')
-const servers = [listen(num('BREACH_API_PORT', 26090), api), listen(num('BREACH_ADMIN_PORT', 26091), admin)]
-const timers = [setInterval(() => arenas.forEach((a) => a.tick()), 900), setInterval(tend, 1500), setInterval(prune, 3600000)]
+const servers = [listen(PORT, api), listen(num('BREACH_ADMIN_PORT', 26091), admin)]
+const timers = [setInterval(() => arenas.forEach((a) => a.tick()), 900), setInterval(tend, 1500), setInterval(() => beat(arenas, guardOf).catch((e) => say('live:', e.message)), 100), setInterval(prune, 3600000)]
 tend()
 prune()
 say(`director up, ${MAX} arenas at most, ${WARM} kept free`)
@@ -433,7 +550,9 @@ for (const sig of ['SIGINT', 'SIGTERM'])
   process.once(sig, () => {
     timers.forEach(clearInterval)
     servers.forEach((s) => (s.close(), s.closeAllConnections()))
+    closeAll()
     for (const s of sessions.values()) s.end('shutdown')
+    for (const g of [...guards.values()]) leave(g, 'shutdown')
     for (const a of arenas) a.stop()
     const t = setInterval(() => arenas.every((a) => !a.proc) && (clearInterval(t), process.exit(0)), 200)
   })

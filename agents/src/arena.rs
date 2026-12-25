@@ -61,6 +61,21 @@ pub enum Request {
         x: Option<f64>,
         z: Option<f64>,
     },
+    /// Where everybody stands, for the live view on the web page. Cheap enough to ask ten times a second.
+    Pose {
+        agent: String,
+    },
+    /// Walk these points in the waiting lobby.
+    Path {
+        agent: String,
+        points: Vec<[f64; 2]>,
+    },
+}
+
+/// The waiting lobby is an island of its own, south of the field. See tools/lobby.mjs.
+fn lobby(p: Point) -> bool {
+    // Above it is where spectators float.
+    p[2] > 40. && p[1] < 95.
 }
 
 #[derive(Default)]
@@ -83,7 +98,8 @@ impl Map {
         ((y - 64) * 256 + (z & 15) * 16 + (x & 15)) as usize
     }
     fn column(&mut self, packet: &p::LevelChunkWithLight) {
-        if !(-3..=2).contains(&packet.x) || !(-1..=0).contains(&packet.z) {
+        let field = (-3..=2).contains(&packet.x) && (-1..=0).contains(&packet.z);
+        if !field && !((-1..=0).contains(&packet.x) && (3..=4).contains(&packet.z)) {
             return;
         }
         let Ok(sections) = packet.chunk.sections(24, 16, 7) else {
@@ -856,7 +872,7 @@ impl Player {
             .collect();
         json!({"t":"perception","agent":self.name,"online":self.online,"ready":self.ready,"tick":self.tick,
             "pos":self.pos,"activity":if self.digging.is_some(){"clearing"}else if self.bow>0{"aiming"}else if !self.armed{"waiting"}else if self.auto&&self.role==2{"defending"}else if self.auto{"auto"}else if self.destination.is_some(){"moving"}else{"idle"},"visible_concrete":blocks,"build_attempts":self.built,"dig_attempts":self.removed,
-            "deaths":self.deaths,"voids":self.voids,"hits_attempted":self.strikes,"bows_fired":self.shots,"active":self.armed,"joined":self.joined,"arrow":self.ammo,"blue":self.goals[0],"red":self.goals[1],"goals_to_win":self.limit,"hud":self.bar,"auto":self.auto,"route_steps":self.route.len(),"health":self.last_health,"goal_x":self.end(),"target":self.destination,"columns":self.map.columns.len(),
+            "deaths":self.deaths,"voids":self.voids,"hits_attempted":self.strikes,"bows_fired":self.shots,"active":self.armed,"joined":self.joined,"lobby":lobby(self.pos),"arrow":self.ammo,"blue":self.goals[0],"red":self.goals[1],"goals_to_win":self.limit,"hud":self.bar,"auto":self.auto,"route_steps":self.route.len(),"health":self.last_health,"goal_x":self.end(),"target":self.destination,"columns":self.map.columns.len(),
             "view":self.view(),"ground":self.in_world()&&self.map.collision(axis(self.pos,1,-0.01)),"warps":self.warps,"falls_in_goal":self.points,"opponents":nearby})
     }
     fn arm(&mut self, slot: i16) {
@@ -897,7 +913,8 @@ impl Player {
             if !self.in_world() {
                 return Err("outside_arena");
             }
-            if !self.armed {
+            let stroll = lobby(self.pos) && matches!(kind, Kind::Walk | Kind::Jump);
+            if !self.armed && !stroll {
                 return Err("waiting");
             }
         }
@@ -1128,6 +1145,29 @@ impl Player {
         self.seen.push_back(id.to_string());
         Ok(())
     }
+    pub fn stroll(&mut self, points: &[[f64; 2]]) -> Result<(), &'static str> {
+        if !self.in_world() || !lobby(self.pos) {
+            return Err("outside_lobby");
+        }
+        if points.len() > 90 || points.iter().any(|[x, z]| x.abs() > 16. || !(48. ..=79.).contains(z)) {
+            return Err("bounds");
+        }
+        self.route = points.iter().copied().collect();
+        self.destination = self.route.pop_front();
+        self.walking = true;
+        self.stuck = 0;
+        Ok(())
+    }
+    pub fn pose(&self) -> Value {
+        let tidy = |v: f64| (v * 100.).round() / 100.;
+        let others: Vec<_> = self
+            .enemies
+            .iter()
+            .map(|(id, (n, p))| json!([n, tidy(p[0]), tidy(p[1]), tidy(p[2]), self.vitals.get(id).map(|h| h.ceil())]))
+            .collect();
+        json!({"t":"pose","ready":self.ready,"at":self.pos.map(tidy),"yaw":self.yaw.round(),"pitch":self.pitch.round(),
+            "hp":self.last_health.ceil(),"hits":self.strikes,"shots":self.shots,"moving":self.destination.is_some(),"lobby":lobby(self.pos),"others":others})
+    }
     fn start_dig(&mut self, pos: Cell) -> Result<(), &'static str> {
         let [x, y, z] = pos;
         if !(-20..=20).contains(&x)
@@ -1279,7 +1319,7 @@ impl Player {
                 self.arm(0);
             }
         }
-        if self.in_world() && self.armed && self.last_health > 0. {
+        if self.in_world() && (self.armed || lobby(self.pos)) && self.last_health > 0. {
             self.walk();
         }
         if let Some(i) = self.script.iter().position(|(t, _)| *t == self.tick) {
@@ -1651,6 +1691,7 @@ impl Player {
             let moved = (self.pos[0] - before[0]).hypot(self.pos[2] - before[2]);
             self.stuck = if moved < 0.02 && self.digging.is_none() { self.stuck + 1 } else { 0 };
             if self.stuck > 12 {
+                self.route.clear();
                 self.walking = false;
                 self.destination = None;
                 self.note("something solid stopped your walk".into());
@@ -1703,6 +1744,30 @@ mod tests {
         assert_eq!(choose(30., Some((-2., 32., 20.)), 20., true), Plan::Run, "we are nearer to its hole");
         assert_eq!(choose(27., Some((30., 3., 9.)), 15., true), Plan::Duel, "we are the stronger one");
         assert_eq!(choose(27., Some((30., 3., 20.)), 6., true), Plan::Run, "too hurt to fight");
+    }
+    #[test]
+    fn walks_the_lobby_without_a_sword_but_never_the_field() {
+        let mut p = Player::new("MxRed1".into(), false, false, 7);
+        for x in -1..=0 {
+            for z in [0, 4] {
+                // A floor at y=79 and air above it.
+                let mut c = vec![0u8; 8192];
+                c[15 * 256..16 * 256].fill(2);
+                p.map.columns.insert((x, z), c.into_boxed_slice());
+            }
+        }
+        p.ready = true;
+        p.pos = [0.5, 80., 70.5];
+        assert!(p.stroll(&[[0.5, 74.5], [-3.5, 74.5]]).is_ok());
+        assert_eq!(p.stroll(&[[0.5, 20.]]), Err("bounds"));
+        for _ in 0..120 {
+            p.update();
+        }
+        assert!((p.pos[0] + 3.5).abs() < 0.1 && (p.pos[2] - 74.5).abs() < 0.1, "{:?}", p.pos);
+        assert_eq!(p.intent("a", Kind::Shoot, None, None), Err("waiting"));
+        p.pos = [0.5, 80., 0.5];
+        assert_eq!(p.stroll(&[[0.5, 74.5]]), Err("outside_lobby"));
+        assert_eq!(p.intent("b", Kind::Walk, Some(3.), None), Err("waiting"));
     }
     #[test]
     fn fair_rival_gets_quicker_but_never_instant() {

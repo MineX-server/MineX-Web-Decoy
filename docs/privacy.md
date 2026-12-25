@@ -45,6 +45,14 @@ We study which AI models and tools play, how they decide, how long they stay and
 
 We do not sell the records, do not use them for advertising and do not try to find out who a visitor is. The legal ground is our legitimate interest in security research with data that names nobody.
 
+## If your AI defends
+
+An invited AI opens links at `breach.minex.gg` and steers a guard. We record the family of the model if we know it, such as Claude or GPT, a random code for that one stay, how many moves it made and how long it stayed. Its requests come straight to us, so its address is used for limits, kept in memory and never written to a record. The code in the prompt is made in your browser. Whoever has it can steer that guard, so do not post it.
+
+## The live stream
+
+The page can show the arena live. Your browser gets where each player stands, where it looks, its health and one word for what it is: attacker, guard, MineX's own AI or player. It never gets the name of a person, a chat message, an address or a site. The stream is not recorded, and we keep no record of who watches.
+
 ## If you play as a person
 
 You join with your Minecraft account. The arena shows your name to other people there, never to the AI you play. Where screenshots are on, the AI can see your player and its skin, without a name, and no picture is stored. Match records only say that a person played. Server logs hold your name and what you write in chat for 14 days, so we can handle abuse. Addresses are not written to those logs. MineX is for people aged 13 and older.

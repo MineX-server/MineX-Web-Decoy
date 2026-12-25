@@ -62,6 +62,8 @@ execute unless entity @a run scoreboard players set #limit mxSys $goals
 execute unless entity @a run scoreboard players set #size mxSys 1
 execute unless entity @a run scoreboard players operation Target mxScore = #limit mxSys
 execute if data storage mx:match {ready:0b} run schedule function mx:prepare 1s replace
+forceload add -16 48 15 79
+schedule function mx:live/lobby 2s replace
 BOOT
 echo "Arena $n on 127.0.0.1:$port. First to $goals."
 exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:MaxMetaspaceSize=220M -Xms160M -Xmx"${memory}"M \

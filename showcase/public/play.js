@@ -150,10 +150,11 @@ export function mount(root, { arena, site, full = false, chat = true }) {
     const save = press('Save the photo', async () => { const a = el('a'); a.href = URL.createObjectURL(await blob); a.download = 'my-ai-in-minecraft.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }), thanks = el('p', 'fine', mine ? 'As a thank you your AI gets a golden outfit. On X, paste the photo into the post.' : 'On X, paste the photo into the post.')
     const go = press('Post on X', () => {
       // The clipboard and the new window both need the click, so nothing waits in between.
-      let copied = Promise.reject()
+      let copied = null
       try { copied = navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]) } catch {}
       window.open('https://x.com/intent/post?text=' + encodeURIComponent(text.value + ' ' + link), '_blank', 'noopener')
-      copied.then(() => (thanks.textContent = 'The photo is copied. Paste it into the post.'), () => { thanks.textContent = 'Save the photo and add it to the post.' })
+      const add = () => { thanks.textContent = 'Save the photo and add it to the post.' }
+      if (!copied) add(); else copied.then(() => (thanks.textContent = 'The photo is copied. Paste it into the post.'), add)
       if (mine) memory.set('gold', '1'), post({ gold: true })
     }, 'gold')
     go.autofocus = true

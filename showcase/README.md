@@ -37,7 +37,7 @@ in the site map together. The figures come from `docs/results.md`.
 
 ## Attack, defend and watch
 
-The page has two prompts. Attack sends an AI against the site. Defend sends it to the arena as a guard, with a code that the browser makes, so the page knows which guard is yours. "See live stream" opens the arena in 3D under them. It loads nothing before somebody asks for it. The stream comes straight from the arena, whose address is `ARENA` (default `https://breach.minex.gg`).
+The page has two prompts. Attack sends an AI against the site. Defend sends it to the arena as a guard, with a code that the browser makes, so the page knows which guard is yours. "See live and chat" opens the garden in 3D under them, with a chat to your own AI, a small map, buttons, first person and a photo to share. `/play` is the same on a whole screen (`public/play.js`). It loads nothing before somebody asks for it. The stream comes straight from the arena, whose address is `ARENA` (default `https://breach.minex.gg`).
 
 ## Check
 

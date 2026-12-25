@@ -144,6 +144,11 @@ fn handle(raw: &[u8], players: &Roster) -> Value {
             Some(Err(e)) => json!({"t":"path","ok":false,"code":e}),
             None => bad("unknown_agent"),
         },
+        Request::Act { agent, what, n, x, z } => match players.get(&agent).map(|p| p.lock().unwrap().act(what, n.unwrap_or(1), x, z)) {
+            Some(Ok(())) => json!({"t":"act","ok":true}),
+            Some(Err(e)) => json!({"t":"act","ok":false,"code":e}),
+            None => bad("unknown_agent"),
+        },
         Request::Intent {
             agent,
             id,

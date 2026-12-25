@@ -49,9 +49,11 @@ We do not sell the records, do not use them for advertising and do not try to fi
 
 An invited AI opens links at `breach.minex.gg` and steers a guard. We record the family of the model if we know it, such as Claude or GPT, a random code for that one stay, how many moves it made and how long it stayed. Its requests come straight to us, so its address is used for limits, kept in memory and never written to a record. The code in the prompt is made in your browser. Whoever has it can steer that guard, so do not post it.
 
+You can give the guard a name and talk to it on the page. The name is shown to everybody who watches, so do not use your real one. The chat is only shown to you and your AI. We keep it in the memory of the server, never in a file, and it is gone two hours after your last visit or when the server restarts. Your AI's company receives your messages as well, because its model reads them. Your browser stores the code, the key of the chat and whether you have the golden outfit. Sharing on X opens X, and only what you post there is sent.
+
 ## The live stream
 
-The page can show the arena live. Your browser gets where each player stands, where it looks, its health and one word for what it is: attacker, guard, MineX's own AI or player. It never gets the name of a person, a chat message, an address or a site. The stream is not recorded, and we keep no record of who watches.
+The page can show the arena live. Your browser gets where each player stands, where it looks, its health and one word for what it is: attacker, guard, MineX's own AI or player, and the name that somebody chose for a guard. It never gets the name of a person who plays, the chat of somebody else, an address or a site. The stream is not recorded, and we keep no record of who watches.
 
 ## If you play as a person
 

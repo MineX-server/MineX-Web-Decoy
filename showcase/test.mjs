@@ -81,7 +81,7 @@ test('the film goes out in pieces, and the 3D parts are there', async () => {
   assert.equal((await get('/film.mp4', `bytes=${size}-`)).status, 416)
   const intro = Buffer.from(await (await get('/intro.mp4')).arrayBuffer()), tail = Buffer.from(await (await get('/intro.mp4', 'bytes=1000000-')).arrayBuffer())
   assert.ok(intro.subarray(1000000).equals(tail) && intro.length > 2e6)
-  for (const f of ['/intro.webp', '/film-s.mp4', '/film.webp', '/map.txt', '/skin-minexai.png']) assert.equal((await get(f)).status, 200, f)
+  for (const f of ['/intro.webp', '/film-s.mp4', '/film.webp', '/map.txt', '/play', '/play.js', '/play.css', '/skin-minexai.png']) assert.equal((await get(f)).status, 200, f)
   assert.match((await get('/arena.js')).headers.get('content-type'), /javascript/)
 })
 test('search engines get a map, one address for each page and the research', async () => {
@@ -89,7 +89,7 @@ test('search engines get a map, one address for each page and the research', asy
   const map = (await get('/sitemap.xml')).text, robots = (await get('/robots.txt')).text
   assert.match(robots, new RegExp(`Disallow: ${config.console}\\n\\nSitemap: ${site}/sitemap.xml`))
   const places = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
-  assert.deepEqual(places, [site + '/', site + '/research'])
+  assert.deepEqual(places, [site + '/', site + '/play', site + '/research'])
   for (const place of places) {
     const { status, text } = await get(place.slice(site.length))
     assert.equal(status, 200)

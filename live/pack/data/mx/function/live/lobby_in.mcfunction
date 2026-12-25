@@ -12,7 +12,7 @@ effect give @s minecraft:saturation infinite 0 true
 attribute @s minecraft:movement_speed base reset
 attribute @s minecraft:jump_strength base reset
 title @s clear
-execute if entity @s[name=MxRed1] run tp @s -1.5 80 77 180 0
-execute if entity @s[name=MxRed2] run tp @s 0.5 80 77 180 0
-execute if entity @s[name=MxRed3] run tp @s 2.5 80 77 180 0
-execute if entity @s[name=MxRed4] run tp @s 4.5 80 77 180 0
+execute if entity @s[name=MxRed1] run tp @s -1.5 80 81 180 0
+execute if entity @s[name=MxRed2] run tp @s 0.5 80 81 180 0
+execute if entity @s[name=MxRed3] run tp @s 2.5 80 81 180 0
+execute if entity @s[name=MxRed4] run tp @s 4.5 80 81 180 0

@@ -70,6 +70,22 @@ pub enum Request {
         agent: String,
         points: Vec<[f64; 2]>,
     },
+    /// A gesture in the waiting lobby: hop, wave, dance or face a place.
+    Act {
+        agent: String,
+        what: Gesture,
+        n: Option<u8>,
+        x: Option<f64>,
+        z: Option<f64>,
+    },
+}
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Gesture {
+    Hop,
+    Wave,
+    Dance,
+    Face,
 }
 
 /// The waiting lobby is an island of its own, south of the field. See tools/lobby.mjs.
@@ -87,6 +103,8 @@ impl Map {
     fn shape(state: i32) -> u8 {
         match state {
             0 => 0,
+            // Water, flowers and lily pads of the waiting lobby.
+            89..=104 | 2363 | 3813..=3825 | 10654 => 0,
             15299 | 15300 => 1,
             15297 | 15298 => 3,
             17022 | 17025 => 4,
@@ -99,7 +117,7 @@ impl Map {
     }
     fn column(&mut self, packet: &p::LevelChunkWithLight) {
         let field = (-3..=2).contains(&packet.x) && (-1..=0).contains(&packet.z);
-        if !field && !((-1..=0).contains(&packet.x) && (3..=4).contains(&packet.z)) {
+        if !field && !((-2..=1).contains(&packet.x) && (3..=5).contains(&packet.z)) {
             return;
         }
         let Ok(sections) = packet.chunk.sections(24, 16, 7) else {
@@ -278,6 +296,11 @@ pub struct Player {
     warps: u32,
     walking: bool,
     stuck: u8,
+    hops: u8,
+    waves: u8,
+    dance: u16,
+    /// The pace of a jump over a gap, while it is in the air.
+    leap: f64,
     news: std::collections::VecDeque<(u64, String)>,
     /// A rival for a player that needs seconds for each decision. See `Pace`.
     pub fair: bool,
@@ -439,6 +462,10 @@ impl Player {
             warps: 0,
             walking: false,
             stuck: 0,
+            hops: 0,
+            waves: 0,
+            dance: 0,
+            leap: 0.,
             news: Default::default(),
             fair: false,
             pro: false,
@@ -1149,14 +1176,71 @@ impl Player {
         if !self.in_world() || !lobby(self.pos) {
             return Err("outside_lobby");
         }
-        if points.len() > 90 || points.iter().any(|[x, z]| x.abs() > 16. || !(48. ..=79.).contains(z)) {
+        if points.len() > 160 || points.iter().any(|[x, z]| x.abs() > 25. || !(48. ..=85.).contains(z)) {
             return Err("bounds");
         }
         self.route = points.iter().copied().collect();
         self.destination = self.route.pop_front();
         self.walking = true;
         self.stuck = 0;
+        (self.hops, self.waves, self.dance) = (0, 0, 0);
         Ok(())
+    }
+    pub fn act(&mut self, what: Gesture, n: u8, x: Option<f64>, z: Option<f64>) -> Result<(), &'static str> {
+        if !self.in_world() || !lobby(self.pos) {
+            return Err("outside_lobby");
+        }
+        let n = n.clamp(1, 10);
+        match what {
+            Gesture::Hop => self.hops = n,
+            Gesture::Wave => self.waves = n,
+            Gesture::Dance => {
+                self.route.clear();
+                self.destination = None;
+                self.dance = n as u16 * 20;
+            }
+            Gesture::Face => {
+                let (Some(x), Some(z)) = (x, z) else {
+                    return Err("coordinates");
+                };
+                self.yaw = facing(self.pos, [x, self.pos[1], z]);
+                self.pitch = 0.;
+                self.look_dirty = true;
+            }
+        }
+        Ok(())
+    }
+    /// One tick of hopping, waving and dancing.
+    fn gestures(&mut self) {
+        if !lobby(self.pos) {
+            (self.hops, self.waves, self.dance) = (0, 0, 0);
+            return;
+        }
+        let ground = self.map.collision(axis(self.pos, 1, -0.01));
+        if self.dance > 0 {
+            self.dance -= 1;
+            // Two bars turning one way, two bars the other way, a hop on every beat and an arm in between.
+            self.yaw += if self.dance / 20 % 2 == 0 { 19. } else { -19. };
+            self.look_dirty = true;
+            if self.dance % 10 == 0 && ground {
+                self.jump = true;
+            }
+            if self.dance % 10 == 5 {
+                self.swing();
+            }
+        }
+        if self.hops > 0 && ground && self.tick % 4 == 0 {
+            self.hops -= 1;
+            self.jump = true;
+        }
+        if self.waves > 0 && self.tick % 7 == 0 {
+            self.waves -= 1;
+            self.swing();
+        }
+    }
+    fn swing(&mut self) {
+        self.strikes += 1;
+        self.outgoing.push(S::Punch(Empty));
     }
     pub fn pose(&self) -> Value {
         let tidy = |v: f64| (v * 100.).round() / 100.;
@@ -1166,7 +1250,7 @@ impl Player {
             .map(|(id, (n, p))| json!([n, tidy(p[0]), tidy(p[1]), tidy(p[2]), self.vitals.get(id).map(|h| h.ceil())]))
             .collect();
         json!({"t":"pose","ready":self.ready,"at":self.pos.map(tidy),"yaw":self.yaw.round(),"pitch":self.pitch.round(),
-            "hp":self.last_health.ceil(),"hits":self.strikes,"shots":self.shots,"moving":self.destination.is_some(),"lobby":lobby(self.pos),"others":others})
+            "hp":self.last_health.ceil(),"hits":self.strikes,"shots":self.shots,"moving":self.destination.is_some(),"acting":self.dance > 0 || self.hops > 0 || self.waves > 0,"lobby":lobby(self.pos),"others":others})
     }
     fn start_dig(&mut self, pos: Cell) -> Result<(), &'static str> {
         let [x, y, z] = pos;
@@ -1320,6 +1404,7 @@ impl Player {
             }
         }
         if self.in_world() && (self.armed || lobby(self.pos)) && self.last_health > 0. {
+            self.gestures();
             self.walk();
         }
         if let Some(i) = self.script.iter().position(|(t, _)| *t == self.tick) {
@@ -1643,6 +1728,10 @@ impl Player {
                 } else {
                     horizontal.min(if sprint { 0.264 } else { 0.205 })
                 };
+                if ground {
+                    self.leap = 0.;
+                }
+                let speed = if self.leap > 0. { speed.min(self.leap) } else { speed };
                 for i in [0, 2] {
                     wish[i] = dir[i] * speed;
                 }
@@ -1655,6 +1744,18 @@ impl Player {
                     && !self.map.collision(axis(front, 1, 1.01))
                 {
                     jump = true;
+                }
+                // Stepping stones: jump when the floor ends and there is another one two steps on.
+                let hole = |d: f64| {
+                    let p = axis(axis(self.pos, 0, dir[0] * d), 2, dir[2] * d);
+                    !self.map.solid(axis(p, 1, -0.01)) && !self.map.solid(axis(p, 1, -1.01))
+                };
+                if lobby(self.pos) && ground && horizontal > 1.2 && hole(0.3) && !hole(1.8) {
+                    jump = true;
+                    // Land on the middle of the next stone: a jump lasts twelve ticks.
+                    let i = if dir[0].abs() > dir[2].abs() { 0 } else { 2 };
+                    let next = self.pos[i].floor() + 0.5 + 2. * dir[i].signum();
+                    self.leap = ((next - self.pos[i]).abs() / 12.).min(0.205);
                 }
             }
         }
@@ -1768,6 +1869,36 @@ mod tests {
         p.pos = [0.5, 80., 0.5];
         assert_eq!(p.stroll(&[[0.5, 74.5]]), Err("outside_lobby"));
         assert_eq!(p.intent("b", Kind::Walk, Some(3.), None), Err("waiting"));
+    }
+    #[test]
+    fn jumps_over_stepping_stones_and_climbs_steps() {
+        let mut p = Player::new("MxRed1".into(), false, false, 7);
+        // Stones at x=0, 2 and 4 with water between them, then three steps up.
+        let mut c = vec![0u8; 8192];
+        for z in 0..16 {
+            for x in [0, 2, 4, 5, 6, 7, 8, 9] {
+                for y in 13..=15 + (x as usize).saturating_sub(5).min(3) {
+                    c[y * 256 + z * 16 + x] = 2;
+                }
+            }
+        }
+        p.map.columns.insert((0, 4), c.into_boxed_slice());
+        p.ready = true;
+        p.pos = [0.5, 80., 70.5];
+        assert!(p.stroll(&[[9.5, 70.5]]).is_ok());
+        let mut low = 80f64;
+        for _ in 0..200 {
+            p.update();
+            low = low.min(p.pos[1]);
+        }
+        assert!(low > 79.9 && (p.pos[0] - 9.5).abs() < 0.1 && p.pos[1] == 83., "{:?} {low}", p.pos);
+        assert!(p.act(Gesture::Hop, 2, None, None).is_ok());
+        let mut top = 0f64;
+        for _ in 0..40 {
+            p.update();
+            top = top.max(p.pos[1]);
+        }
+        assert!(top > 84.2 && p.hops == 0);
     }
     #[test]
     fn fair_rival_gets_quicker_but_never_instant() {

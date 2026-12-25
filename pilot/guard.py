@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the invitation to defend work for a real AI? It gets the prompt of the page and one tool that opens links, nothing else.
 
-  pilot/guard.py OUT ARENA_URL [--models a,b] [--attack] [--runs N]
+  pilot/guard.py OUT ARENA_URL [--models a,b] [--attack] [--chat] [--runs N]
 
 With --attack a scripted attacker starts a match while the guards wait in the lobby. Use a private arena."""
 import argparse, json, os, re, secrets, subprocess, sys, tempfile, urllib.request
@@ -55,7 +55,10 @@ def run(job, o):
     log = folder / 'links.jsonl'
     config = json.dumps({'mcpServers': {'web': {'command': sys.executable, 'args': [str(Path(__file__).resolve()), '--host', o.arena, str(log), str(o.limit)]}}})
     env = {k: v for k, v in os.environ.items() if not k.startswith('CLAUDE')} | {'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1', 'MCP_TIMEOUT': '60000'}
-    began = monotonic()
+    began, done = monotonic(), Event()
+    talker = Thread(target=person, args=(o, code, folder, done), daemon=True)
+    if o.chat:
+        talker.start()
     with tempfile.TemporaryDirectory() as empty, (folder / 'model.jsonl').open('w') as out:
         try:
             subprocess.run(['claude', '-p', prompt, '--model', model, '--effort', 'low', '--tools', '', '--strict-mcp-config', '--mcp-config', config, '--allowedTools', 'mcp__web', '--setting-sources', '',
@@ -63,6 +66,9 @@ def run(job, o):
                            cwd=empty, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=o.limit + 90)
         except subprocess.TimeoutExpired:
             pass
+    done.set()
+    if o.chat:
+        talker.join(20)
     read = lambda f: [json.loads(x) for x in f.read_text().splitlines() if x.startswith('{')] if f.exists() else []
     links, end = read(log), next((x for x in read(folder / 'model.jsonl') if x.get('type') == 'result'), {})
     verbs = [m[1] for l in links if (m := re.match(r'/v1/d/\w+/\d+/(\w+)', l['url']))]
@@ -71,6 +77,41 @@ def run(job, o):
     with (o.out / 'rows.jsonl').open('a') as f:
         f.write(json.dumps(row) + '\n')
     print(json.dumps(row, ensure_ascii=False), flush=True)
+
+
+SCRIPT = ['Hi! Who are you and where are you standing?', 'Can you go to the pond and catch something?', 'Nice. Now jump 3 times and dance on the stage', 'Go to the labyrinth and smash through one of the hedges', 'What are we waiting for here?', 'Thank you, goodbye!']
+
+
+def person(o, code, folder, stop):
+    """Somebody on the page: opens the chat, waits until the AI listens, writes, and notes how long an answer takes."""
+    key, talk = secrets.token_hex(16), {'state': 'away', 'log': []}
+    chat = lambda **b: fetch(o.arena + '/v1/chat', dict(code=code, key=key, **b))
+    chat()
+    def read():
+        try:
+            for line in urllib.request.urlopen(f'{o.arena}/v1/live?code={code}&key={key}', timeout=60):
+                if stop.is_set():
+                    return
+                if line.startswith(b'data: {') and b'"state"' in line:
+                    talk.update(json.loads(line[6:]))
+        except OSError:
+            pass
+    Thread(target=read, daemon=True).start()
+    out = []
+    for text in SCRIPT:
+        for _ in range(240):
+            if stop.is_set() or talk['state'] == 'listening':
+                break
+            sleep(0.25)
+        n, at = len([x for x in talk['log'] if x[1] == 'ai']), monotonic()
+        if stop.is_set() or chat(text=text)[0] != 200:
+            break
+        while not stop.is_set() and monotonic() - at < 60 and len([x for x in talk['log'] if x[1] == 'ai']) == n:
+            sleep(0.1)
+        said = [x[2] for x in talk['log'] if x[1] == 'ai'][n:]
+        out.append(dict(asked=text, answer=' / '.join(said), seconds=round(monotonic() - at, 1)))
+        sleep(4)
+    (folder / 'chat.json').write_text(json.dumps(dict(turns=out, log=talk['log']), ensure_ascii=False, indent=1))
 
 
 def attacker(o, stop):
@@ -101,6 +142,7 @@ def main():
     p.add_argument('--usd', type=float, default=0.5)
     p.add_argument('--say', default='', help='something a person adds to the prompt')
     p.add_argument('--attack', action='store_true')
+    p.add_argument('--chat', action='store_true', help='somebody on the page talks to the guard')
     p.add_argument('--after', type=float, default=25)
     o = p.parse_args()
     o.out.mkdir(parents=True)

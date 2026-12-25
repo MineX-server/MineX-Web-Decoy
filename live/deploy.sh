@@ -2,6 +2,7 @@
 # Install or update the live service in /opt/minex-breach. Run as root from a checkout with a built agents/mx-agents.
 # First time: put paper.jar in PAPER_JAR and velocity.jar in VELOCITY_JAR, and read the Minecraft EULA.
 set -euo pipefail
+command -v "${JAVA_HOME:+$JAVA_HOME/bin/}javac" >/dev/null || { echo 'Set JAVA_HOME to a JDK 25 first.' >&2; exit 1; }
 base=$(cd -- "$(dirname -- "$0")/.." && pwd) root=/opt/minex-breach
 id breach >/dev/null 2>&1 || useradd --system --home-dir $root/home --no-create-home --shell /usr/sbin/nologin breach
 install -d -m 755 $root $root/app $root/app/agents $root/app/web $root/app/tools

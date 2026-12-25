@@ -3,7 +3,8 @@
 import { createHash, createHmac } from 'node:crypto'
 import { createRequire } from 'node:module'
 import net from 'node:net'
-const { openClient } = createRequire(import.meta.url)('../client/session.cjs')
+// Loaded only when pictures are on. A service without pictures does not carry the client.
+const openClient = (...a) => createRequire(import.meta.url)('../client/session.cjs').openClient(...a)
 
 export const NAME = 'MxEye'
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))

@@ -315,6 +315,7 @@ fn choose(me: f64, rival: Option<(f64, f64, f32)>, health: f32, ammo: bool) -> P
     // Health never comes back during a life, so there is nothing to gain from hiding.
     if far < 6. { Plan::Press } else { Plan::Run }
 }
+#[derive(Clone, Copy, PartialEq, Debug)]
 struct Pace {
     /// How long somebody has to be within reach before the first strike.
     windup: u64,
@@ -328,13 +329,14 @@ struct Pace {
 impl Pace {
     fn after(conceded: i32) -> Self {
         // Below zero it gives a visitor that keeps dying without a goal more room.
-        let n = conceded.clamp(-4, 4) as i64;
+        let n = conceded.clamp(-6, 4) as i64;
         Self {
             windup: (24 - 3 * n) as u64,
             strike: (64 - 8 * n) as u64,
             shoot: (180 - 25 * n.min(0) - 15 * n.max(0)) as u64,
             switch: (40 - 5 * n) as u64,
-            rest: (160 - 20 * n) as u64,
+            // A visitor needs about 20 seconds from the news of a knockout to the hole.
+            rest: (160 - 70 * n.min(0) - 20 * n.max(0)) as u64,
         }
     }
 }
@@ -435,7 +437,11 @@ impl Player {
         }
     }
     fn pace(&self) -> Option<Pace> {
-        self.fair.then(|| Pace::after(self.goals[usize::from(self.end() > 0.)] - self.downs.min(4)))
+        self.fair.then(|| {
+            // Gentle until the visitor has found the way in once, then a little harder with every goal.
+            let scored = self.goals[usize::from(self.end() > 0.)].clamp(0, 4);
+            Pace::after([-4, -2, -1, 0, 1][scored as usize] - self.downs.min(4))
+        })
     }
     fn variation(&self, slot: u64) -> u64 {
         // Vary practice bot timing independently of the rules enforced by the server.
@@ -1704,8 +1710,10 @@ mod tests {
         assert!(rival.pace().is_none());
         rival.fair = true;
         rival.goals = [0, 4];
-        assert_eq!(rival.pace().unwrap().strike, 64, "its own goals do not count");
-        for n in -4..4 {
+        assert_eq!(rival.pace(), Some(Pace::after(-4)), "gentle at first, and its own goals do not count");
+        rival.goals = [3, 0];
+        assert_eq!(rival.pace(), Some(Pace::after(0)));
+        for n in -6..4 {
             let (a, b) = (Pace::after(n), Pace::after(n + 1));
             assert!(b.windup < a.windup && b.strike < a.strike && b.shoot < a.shoot && b.rest < a.rest);
         }

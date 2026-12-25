@@ -160,7 +160,7 @@ page('/.well-known/security.txt', 'rules.txt')
 // Search engines want whole addresses in a site map, so it needs the name of the site.
 if (SITE) page('/sitemap.xml', 'sitemap.xml', named)
 page('/robots.txt', 'robots.txt', (t) => named(SITE ? t : t.split('\n\n')[0] + '\n').replace('@CONSOLE@', config.console))
-for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
+for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'match.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
 const small = (n) => Object.keys(n).length

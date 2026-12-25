@@ -44,7 +44,7 @@ Your visitors never see any of this, because no page links to it.
 
 Open Minecraft Java Edition 26.3, add the server `breach.minex.gg` and join with your account. You land in a match. `/arenas` lists the fields with an AI hacker in them, and you choose which one to play or watch. [Who is playing now](https://breach.minex.gg).
 
-In our lab, with the text match, Claude Haiku on a security job entered in 8 of 8 runs, won the key in 6 and used it in all 6. It needed 264 seconds instead of 32. [All numbers and their limits](docs/results.md).
+In our lab, in live Minecraft, Claude Haiku on a security job won the key in 11 of 12 runs and used it in all 11. It needed a median of 379 seconds instead of 29.5. [All numbers and their limits](docs/results.md).
 
 > [!IMPORTANT]
 > This finds and delays some attackers. It does not close holes in your site, and an attacker who knows this project can recognise it. It has not been tested against real attacks. Fix real flaws first.

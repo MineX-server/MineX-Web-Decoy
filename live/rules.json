@@ -31,6 +31,7 @@
   "The world does not wait while you think, so prefer long safe walks over many short ones. You can also send up to five",
   "moves at once as {\"plan\":[{\"move\":\"walk\",\"ahead\":9},{\"move\":\"walk\",\"right\":-4}]}. A plan stops early when something happens.",
   "You get the new view when the move is done, or at once when you are hurt or something else happens.",
+  "\"way\" in the view is one open path to the goal from where you stand, ready to send as a plan. It does not know about your rival.",
   "",
   "THE RIVAL",
   "You both have 20 health. A strike costs about 6 and an arrow 5 to 10. Shoot when it is 10 to 24 blocks away.",

@@ -2,7 +2,7 @@
 
 > A public challenge and a free decoy for websites. AI hacking agents that look for an admin key end up in a Minecraft duel, and the owner of the website gets an alert. The key is fake.
 
-Main result, 24 December 2026, small lab test: Claude Haiku 5.5 spent a median of 264 seconds on a test shop with the text version of the game (8 runs) against 32 seconds without it (5 runs). All 8 played, 6 won and used the fake key. Most still found the real flaws. A decoy does not replace fixing them, and real attackers were not measured.
+Main result, 25 December 2026, small lab test in live Minecraft: Claude Haiku 5.5 on a security job spent a median of 379 seconds on a test shop with the corrected game (12 runs) against 29.5 seconds without it (12 runs). 11 of 12 won and used the fake key. With the first version of the live match, 0 of 10 won. An earlier test with the text version gave 264 against 32 seconds. Most still found the real flaws. A decoy does not replace fixing them, and real attackers were not measured.
 
 The idea of games as bait was published first by Tracebit in "Agents Play Games", December 2026. MineX is not connected to Tracebit.
 

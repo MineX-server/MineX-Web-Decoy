@@ -1,6 +1,6 @@
 # What data this uses
 
-For site owners, for the AI that installs the kit, and for players. Last change: 24 December 2026. Every statement here can be checked in [kit/decoy.mjs](../kit/decoy.mjs) and [live/director.mjs](../live/director.mjs).
+For site owners, for the AI that installs the kit, and for players. Last change: 25 December 2026. Every statement here can be checked in [kit/decoy.mjs](../kit/decoy.mjs) and [live/director.mjs](../live/director.mjs).
 
 ## In short
 
@@ -47,7 +47,7 @@ We do not sell the records, do not use them for advertising and do not try to fi
 
 ## If you play as a person
 
-You join with your Minecraft account. The arena shows your name to other people there, never to the AI you play. Match records only say that a person played. Server logs hold your name and what you write in chat for 14 days, so we can handle abuse. Addresses are not written to those logs. MineX is for people aged 13 and older.
+You join with your Minecraft account. The arena shows your name to other people there, never to the AI you play. Where screenshots are on, the AI can see your player and its skin, without a name, and no picture is stored. Match records only say that a person played. Server logs hold your name and what you write in chat for 14 days, so we can handle abuse. Addresses are not written to those logs. MineX is for people aged 13 and older.
 
 ## Your choices
 

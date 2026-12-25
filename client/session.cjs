@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process')
 const { setTimeout: sleep } = require('node:timers/promises')
 const server = '127.0.0.1:' + Number(process.env.MX_PORT || 25983)
 
-function openClient(name, capture = false, windowed = false, broadcast = false) {
+function openClient(name, capture = false, windowed = false, broadcast = false, more = {}) {
   if (!process.env.HORIZON_SRC) throw Error('Set HORIZON_SRC to your Java 26.3 checkout.')
   const root = resolve(process.env.HORIZON_SRC)
   const resources = join(root, '.local/horizon-client/26.3')
@@ -33,7 +33,7 @@ function openClient(name, capture = false, windowed = false, broadcast = false) 
     XDG_CONFIG_HOME: join(base, 'config'),
     XDG_DATA_HOME: join(base, 'data'),
     XDG_CACHE_HOME: join(base, 'cache'),
-    LP_NUM_THREADS: '5'
+    LP_NUM_THREADS: String(more.threads || 5)
   }
   if (windowed) {
     if (process.env.XDG_RUNTIME_DIR) env.XDG_RUNTIME_DIR = process.env.XDG_RUNTIME_DIR
@@ -49,21 +49,21 @@ function openClient(name, capture = false, windowed = false, broadcast = false) 
     env.XDG_CACHE_HOME
   ])
     fs.mkdirSync(dir, { mode: 0o700 })
-  fs.writeFileSync(join(game, 'options.txt'), 'tutorialStep:none\nlang:en_us\nchatScale:0.75\n')
-  const [w, h] = broadcast
+  fs.writeFileSync(join(game, 'options.txt'), 'tutorialStep:none\nlang:en_us\nchatScale:0.75\n' + (more.options || ''))
+  const [w, h] = more.size || (broadcast
     ? ['1280', '720']
     : windowed
     ? ['1440', '810']
     : capture
     ? ['1920', '1080']
-    : ['960', '540']
+    : ['960', '540'])
   const args = [
     '--game-dir',
     game,
     '--resources',
     resources,
     '--server',
-    server,
+    more.server || server,
     '--name',
     name,
     '--width',

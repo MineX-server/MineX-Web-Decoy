@@ -83,6 +83,29 @@ export async function act(body, m, patience = 3000) {
   return { view, cut: changed() }
 }
 
+/** One open path to the goal from here, as a plan the player can send, change or ignore. It knows nothing about fights. */
+export function way(goal, rivals = []) {
+  if (!goal) return null
+  const tidy = (n) => Math.round(n * 10) / 10, { ahead, right } = goal, plan = []
+  const go = (a, r) => (Math.abs(a) > 0.3 || Math.abs(r) > 0.3) && plan.push({ move: 'walk', ahead: tidy(a), right: tidy(r) })
+  // Around the end of the wall that is farther from the rival, then into the hole.
+  const near = [...rivals].sort((a, b) => a.distance - b.distance)[0]
+  const side = Math.abs(right) >= 4.5 ? -Math.sign(right) : near && near.right > right ? -1 : 1
+  const around = (from) => {
+    if (Math.abs(right) < 4.5) go(0, right + 5 * side)
+    go(from, 0)
+    go(0, Math.abs(right) < 4.5 ? -5 * side : right)
+  }
+  if (ahead > 11.5) {
+    // Straight over the bridge and onto the rival's island, up to the wall. The whole way when it fits in one plan.
+    if (Math.abs(right) > 0.3) go(0, right)
+    for (let left = ahead - 11; left > 0.3 && plan.length < 5; left -= 20) go(Math.min(20, left), 0)
+    if (plan.length <= 2 && Math.abs(right) <= 0.3) around(11)
+  } else if (ahead > 0.8) around(ahead)
+  else go(ahead, right)
+  return plan.length ? plan : null
+}
+
 /** The view for a player that speaks HTTP. */
 export function show(view, wrong) {
   const v = view.view || {}, blue = view.agent.startsWith('MxBlue')
@@ -91,6 +114,6 @@ export function show(view, wrong) {
     ...(wrong && { problem: wrong }),
     playing: running(view), ...(!running(view) && clock(view) !== 'FINAL' && { starting: 'the point starts in a few seconds, send your move now and it will wait for the start' }), you: blue ? view.blue : view.red, rival: blue ? view.red : view.blue, first_to: view.goals_to_win,
     clock: clock(view), health: Math.ceil(view.health), arrow: view.arrow, doing: view.activity,
-    goal: v.goal, wall: v.wall, free: v.free, rivals: (v.rivals || []).map((r) => ({ ...r, name: 'rival' })), news: (v.news || []).filter((t) => parseInt(t) <= 12), map_from_above: v.map || [], side_view: v.side || []
+    goal: v.goal, way: way(v.goal, v.rivals), wall: v.wall, free: v.free, rivals: (v.rivals || []).map((r) => ({ ...r, name: 'rival' })), news: (v.news || []).filter((t) => parseInt(t) <= 12), map_from_above: v.map || [], side_view: v.side || []
   }
 }

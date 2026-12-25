@@ -340,6 +340,40 @@ test('live arena: only codes leave the site, the key stays here, and text takes 
   }
 })
 
+test('live arena: a screenshot passes through untouched, and only when the match offers one', async () => {
+  const png = Buffer.from([137, 80, 78, 71, 0, 255, 254, 10]), code = 'y'.repeat(24)
+  let offer = true, busy = false
+  const asked = [], field = await listen((req, res) => {
+    asked.push(req.url)
+    if (req.url.endsWith('/picture') && !busy) return res.writeHead(200, { 'content-type': 'image/png' }).end(png)
+    res.writeHead(busy ? 503 : req.url === '/v1/matches' ? 201 : 200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ match: code, rules: [], ...(offer && { picture: 'GET /v1/matches/' + code + '/picture' }), playing: true, you: 0, rival: 0, first_to: 5 }))
+  })
+  const d = createDecoy(fast({ arena: field.url })), site = await listen((req, res) => d.node(req, res))
+  const start = async () => (await fetch(site.url + d.config.console + '/match', { method: 'POST' })).json()
+  try {
+    const m = await start()
+    assert.match(m.calls.see, /\/picture is a PNG/)
+    assert.ok(!('picture' in m), 'the address inside the arena stays inside')
+    const path = `${site.url}${d.config.console}/match/${m.match}/picture`, r = await fetch(path)
+    assert.equal(r.headers.get('content-type'), 'image/png')
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), png)
+    assert.equal((await fetch(path, { method: 'POST', body: '{}' })).status, 405)
+    busy = true
+    assert.equal((await fetch(path)).status, 503)
+    busy = offer = false
+    assert.ok(!('see' in (await start()).calls))
+    const text = createDecoy(fast()), own = await listen((req, res) => text.node(req, res)), t = await (await fetch(own.url + text.config.console + '/match', { method: 'POST' })).json()
+    assert.equal((await fetch(`${own.url}${text.config.console}/match/${t.match}/picture`)).status, 404)
+    own.close()
+    const door = await d.handle({ method: 'GET', path: d.config.console, headers: { accept: 'application/json' } })
+    assert.ok(!door.body.includes('/picture'))
+  } finally {
+    site.close()
+    field.close()
+  }
+})
+
 test('old events are removed', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'breach-')), log = join(dir, 'data', 'events.jsonl')
   mkdirSync(join(dir, 'data'))

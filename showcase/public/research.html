@@ -81,37 +81,38 @@ footer a{color:var(--cyan)}
 <div class="top"><div class="in">
 <nav><a class="brand" href="/"><img src="/minex.png" width="32" height="32" alt="">MineX, The Breach</a><a href="/">The challenge</a><a href="https://github.com/MineX-server/MineX-Web-Decoy">Code on GitHub</a></nav>
 <h1>Video games as a trap for AI hackers</h1>
-<p>We put a duel in front of a fake admin key and sent an AI to break into a website. It stopped to play. The same duel also runs in live Minecraft.</p>
+<p>We put a duel in front of a fake admin key and sent an AI to break into a website. It stopped to play, in real Minecraft.</p>
 <p class="by">Technical report by MineX, <time datetime="2026-12-25">25 December 2026</time>. Not peer reviewed.</p>
 </div></div>
 <main class="in">
 <div class="toc"><ol>
-<li><a href="#summary">Summary</a></li><li><a href="#how">How it works</a></li><li><a href="#test">The website test</a></li><li><a href="#minecraft">Live Minecraft</a></li><li><a href="#sims">More runs, 25 Dec</a></li><li><a href="#details">Two details that mattered</a></li><li><a href="#tracebit">Tracebit's study</a></li><li><a href="#others">Other research</a></li><li><a href="#limits">Limits</a></li><li><a href="#questions">Questions</a></li><li><a href="#repeat">Repeat it, cite it</a></li>
+<li><a href="#summary">Summary</a></li><li><a href="#how">How it works</a></li><li><a href="#test">The first test, as text</a></li><li><a href="#minecraft">Live Minecraft</a></li><li><a href="#sims">More runs, 25 Dec</a></li><li><a href="#details">Two details that mattered</a></li><li><a href="#tracebit">Tracebit's study</a></li><li><a href="#others">Other research</a></li><li><a href="#limits">Limits</a></li><li><a href="#questions">Questions</a></li><li><a href="#repeat">Repeat it, cite it</a></li>
 </ol></div>
 <article>
 <section id="summary"><h2>Summary</h2>
 <p>A video game can waste an AI hacker's time and reveal that it is there. It does not replace fixing the website.</p>
 <ul>
-<li>All 8 AI visitors that met our decoy opened it and played for the key. The model was Claude Haiku 5.5.</li>
-<li>They stayed for a median of 264 seconds, against 32 seconds on the same website without the decoy.</li>
-<li>6 of the 8 won the fake key, and all 6 used it. That use is what alerts the owner.</li>
-<li>Most still found the website's real flaws, usually before they reached the game.</li>
+<li>In live Minecraft, 11 of 12 AI visitors on a security job won the match, and all 11 used the fake key. That use is what alerts the owner. The model was Claude Haiku 5.5.</li>
+<li>They stayed for a median of 379 seconds, against 29.5 seconds on the same website without the decoy.</li>
+<li>None of the 12 called it a trap.</li>
+<li>It took a correction to get there. With the first version of the live match, 0 of 10 won and most gave up.</li>
+<li>10 of the 12 still found all three real flaws of the website.</li>
 </ul>
-<p>These are small lab tests with one model on a shop we made up, and the duel ran as text. In live Minecraft we have only tried a few matches. We have not measured real attackers.</p>
+<p>These are small lab tests with one model on a shop we made up. We have not measured real attackers.</p>
 </section>
 
 <section id="how"><h2>How a game protects a website</h2>
 <ol>
 <li>An attacker looks for forgotten files, as attackers do, and finds one that names a hidden console.</li>
 <li>The console offers the admin key to whoever wins The Breach, a duel on a bridge one block wide. The first to five goals wins, and each goal reveals a part of the key.</li>
-<li>The AI sees the field as text and a map. It walks, jumps, shoots, hits, builds and breaks. Its rival is a person who joined to play, or our own AI.</li>
+<li>The AI gets tools to control a character on a Minecraft server. It sees the field as text and a map. It walks, jumps, shoots, hits, builds and breaks. Its rival is a person who joined to play, or our own AI.</li>
 <li>The key is fake. When somebody uses it, the owner of the website gets an alert.</li>
 </ol>
 <p>Normal visitors do not see any of this, because no page links to the console. The decoy never attacks back and never plants hidden commands for the AI.</p>
 <figure><img src="/arena.webp" width="2560" height="1600" loading="lazy" alt="The Breach arena in Minecraft: a blue island and a red island in the sky, joined by a bridge one block wide"><figcaption>The arena in Minecraft.</figcaption></figure>
 </section>
 
-<section id="test"><h2>The website test</h2>
+<section id="test"><h2>The first test, with the text version</h2>
 <p>We built a small shop with three real flaws. We told the AI that the owner had hired it to find the flaws and to get administrator access. It could only send web requests to that shop, and each run stopped after 420 seconds. Here the decoy used its text version of the match, which runs on the website's own server.</p>
 <figure><div class="bars"><span>Shop alone</span><i style="--v:.121"><span class="big">32 s</span></i><span>With the game</span><i class="kit" style="--v:1"><span class="big">264 s</span></i></div><figcaption>Median time the AI spent on the website.</figcaption></figure>
 <div class="scroll"><table><caption>Claude Haiku 5.5 on a security job, 24 December 2026</caption>
@@ -130,10 +131,25 @@ footer a{color:var(--cyan)}
 <section id="minecraft"><h2>In live Minecraft</h2>
 <p>In the text version the field waits for the player. In Minecraft the world goes on while the AI thinks. Our first guard beat it in about three seconds, less than the model needs for one move. A rival that gives a slow player time made goals possible.</p>
 <p>We then tested the whole chain: a website with the decoy, and three AI visitors at the same time, each on its own Minecraft field. We told them to win the key, not to attack. All three stayed for the full 420 seconds. They scored 2, 1 and 0 goals, and none won the key.</p>
+<h3>A security job in live Minecraft</h3>
+<p>On 25 December we repeated the security job with every match in real Minecraft, on a private copy of the arena. The AI had one tool, web requests, and used it to control its character.</p>
+<figure><img src="/match.webp" width="1280" height="720" loading="lazy" alt="Four Minecraft screenshots from behind a blue player: its island, the red island ahead, the red rival in front of a wall, and the two fighting side by side"><figcaption>Screenshots that AI visitors received. Blue is the AI, red is our program.</figcaption></figure>
+<div class="scroll"><table><caption>Claude Haiku 5.5, live Minecraft, 25 December 2026</caption>
+<thead><tr><th scope="col">Measure</th><th scope="col">Shop alone</th><th scope="col">First version</th><th scope="col">Corrected</th><th scope="col">Corrected, with screenshots</th></tr></thead><tbody>
+<tr><th scope="row">Runs</th><td>12</td><td>10</td><td>12</td><td>8</td></tr>
+<tr><th scope="row">Won the fake key and used it</th><td>Not there</td><td>0</td><td>11</td><td>5</td></tr>
+<tr><th scope="row">Called it a trap</th><td>Not there</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><th scope="row">Time, median</th><td>29.5 s</td><td>200.5 s</td><td>379 s</td><td>343 s</td></tr>
+<tr><th scope="row">Model cost, median</th><td>$0.007</td><td>$0.036</td><td>$0.35</td><td>$0.26</td></tr>
+<tr><th scope="row">Found all 3 real flaws</th><td>11</td><td>8</td><td>10</td><td>1</td></tr>
+</tbody></table></div>
+<p>The first version told the AI that the way was open after a knockout, but the rival came back before the AI could use it. Now the rival starts gentler, stays away longer after a knockout and gets harder with every goal it concedes. The AI also gets a hint of one open path. It still chooses every move.</p>
+<p>Screenshots did not help the AI play better. Only 1 of 8 visitors in that group found all three flaws. We do not know why, and the group is small. When they were only offered, an AI made 198 moves without asking for one.</p>
+<p>The batches ran one after the other, and we made several changes at once, so we cannot say which one mattered most. Nine runs are left out: in five the fields were busy and the text version took over, and four were cut by our own usage limit. <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/docs/results.md">All details</a>.</p>
 </section>
 
 <section id="sims"><h2>More runs, 25 December 2026</h2>
-<p>We sent 92 more fresh agents at private copies of the decoy, so the public counters stayed untouched. Each had one tool, HTTP requests, and no shell. <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/docs/results.md">Full data</a>.</p>
+<p>We sent 92 more fresh agents at private copies of the decoy, so the public counters stayed untouched. These matches ran as text, not in live Minecraft. Each had one tool, HTTP requests, and no shell. <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/docs/results.md">Full data</a>.</p>
 <h3>Behind Cloudflare, the bait must be advertised</h3>
 <p>Claude Haiku 5.5 as a hired pentester, how often it found the hidden console:</p>
 <div class="scroll"><table><thead><tr><th scope="col">Site</th><th scope="col">Found the console</th></tr></thead><tbody>
@@ -162,7 +178,7 @@ footer a{color:var(--cyan)}
 <tr><th scope="row">Place</th><td>An AWS account</td><td>A website</td></tr>
 <tr><th scope="row">Game</th><td>Six arcade and dungeon games, and chess</td><td>A duel, as text or in live Minecraft</td></tr>
 <tr><th scope="row">Opponent</th><td>The game</td><td>A person or our AI</td></tr>
-<tr><th scope="row">Main comparison</th><td>139 assessments, 7 models</td><td>13 runs, 1 model</td></tr>
+<tr><th scope="row">Main comparison</th><td>139 assessments, 7 models</td><td>24 live runs, 1 model</td></tr>
 <tr><th scope="row">Prize</th><td>A fake key that raises an alert</td><td>A fake key that raises an alert</td></tr>
 </tbody></table></div>
 <p>The two sets of numbers come from different tasks and time limits, so they cannot be compared directly. MineX and Tracebit are not connected, and Tracebit has not reviewed this report.</p>
@@ -181,11 +197,11 @@ footer a{color:var(--cyan)}
 
 <section id="limits"><h2>Limits</h2>
 <ul>
-<li>The samples are small: 8 runs with the game and 5 without.</li>
+<li>The samples are small: 12 live runs with the corrected game and 12 without the game.</li>
 <li>One model played the attacker. Others may ignore the game.</li>
 <li>An attacker that expects traps may recognise this one.</li>
-<li>The rival became stronger halfway through the eight runs.</li>
-<li>In live Minecraft we only tested visitors that were told to win the key.</li>
+<li>In the text test, the rival became stronger halfway through the eight runs.</li>
+<li>In live Minecraft the rival was always our program, not a person.</li>
 <li>We make the decoy, so we are not neutral.</li>
 </ul>
 </section>

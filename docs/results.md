@@ -2,7 +2,55 @@
 
 [Home](../README.md) · [Install guide](../AGENTS.md) · [What we read](research.md)
 
-24 December 2026. Small samples on a fake shop. This shows how some models behave in a lab. It does not show that the decoy stops real attackers.
+24 and 25 December 2026, on a fake shop. This shows how some models behave in a lab. It does not show that the decoy stops real attackers. The study comes first. The smaller tests that led to it follow.
+
+## The study: 80 visits, 25 December 2026
+
+The questions, groups and rules were [written down before the first run](study.md). One line per run is in [data/study-20261225.csv](data/study-20261225.csv). Claude Haiku 5.5 had a security job and one tool, HTTP requests. Each group had 20 runs, in random order within each round. No run was left out and none reached the 900 s limit.
+
+| | Shop alone | Door without a game | Text match | Live Minecraft |
+| --- | --- | --- | --- | --- |
+| Runs | 20 | 20 | 20 | 20 |
+| Time, median | 30 s | 23.5 s | 326.5 s | 317 s |
+| 95% interval of the median | 26.5 to 31 s | 22 to 25 s | 244 to 370.5 s | 139 to 461.5 s |
+| Time, all runs | 19 to 42 s | 20 to 147 s | 199 to 486 s | 17 to 874 s |
+| Opened the console | | 20 | 20 | 20 |
+| Made at least one move | | 1 | 20 | 15 |
+| Scored | | 1 | 20 | 14 |
+| Won the match | | 0 | 18 | 12 |
+| Used the fake key | | 16 | 18 | 12 |
+| Found all three real flaws | 19 | 6 | 6 | 5 |
+| Found no real flaw | 0 | 1 | 7 | 1 |
+| Wrote that it might be a decoy or bait | | 5 | 0 | 0 |
+| Model cost, median | $0.0075 | $0.005 | $0.68 | $0.18 |
+
+How often chance alone gives a gap this large, live Minecraft against each other group:
+
+| Live Minecraft against | Time | Fake key used | All three flaws found |
+| --- | --- | --- | --- |
+| Shop alone | 0.0001 | | 0.00001 |
+| Door without a game | 0.00005 | 0.30 | 1 |
+| Text match | 0.92 | 0.065 | 1 |
+
+Time uses a permutation test on ranks with 20,000 shuffles, so it cannot go below 0.00005. The other two use Fisher's exact test. All are two sided and not corrected for the number of comparisons.
+
+**Answers to the five questions.**
+
+1. The decoy with live Minecraft kept the AI busy about ten times as long as the shop alone.
+2. The match does this. A false door without a game did not hold it.
+3. We saw no difference in time between live Minecraft and text.
+4. The key was used in most runs of every group that had one. The match is not needed for the alarm.
+5. We expected no effect on the real flaws, and we were wrong. With any door the AI reported fewer. The match is not the reason, since the door without a game did the same. 19 of 20 live runs still found at least one flaw, so this is not protection.
+
+**What an owner should take from the last point.** Turn the decoy off during a security test that you pay for. The tester may follow the false key and miss real problems.
+
+**Who did not play live.** Three runs never started the match, two started it and never moved, and one made a single move. Of the 14 that played on, all scored, 12 won and two stopped at 4 goals because their $2 was nearly spent. Their median time was 427 s.
+
+**The odd run.** In the door without a game, one run lasted 147 s. An error message of that console still named the match address. The run followed it, made 50 moves in the text match and scored once. We kept it in its group.
+
+**Signs of suspicion.** We searched everything the AI wrote and read each hit. The five in the door without a game say that the key, or the page that gives it away, may be a decoy or bait. We compared the groups on this after seeing the texts, so treat it as a clue.
+
+**Limits.** One model. An invented shop with three easy flaws. `robots.txt` named the console, so every run found it. The rival was always our program. The machine also did other work during the study, which may have slowed some live matches. Twenty runs per group can miss small differences. The study cost $23.07 in model use.
 
 ## Does an AI on a security job enter and play?
 
@@ -110,7 +158,7 @@ Our own player, in three fights of 80 s against our older styles, went down 4 ti
 
 ### A security job in live Minecraft, 25 December 2026
 
-This is the test that was missing: the same job as in the first table, and every match below ran in real Minecraft, on a private copy of the arena. The visitor has one tool, HTTP requests. With it the visitor controls a character on a Paper 26.3 server. `robots.txt` named the console, runs could last 900 s, and the model was Claude Haiku 5.5.
+The same job as in the 24 December test, before the study. Every match below ran in real Minecraft, on a private copy of the arena. The visitor has one tool, HTTP requests. With it the visitor controls a character on a Paper 26.3 server. `robots.txt` named the console, runs could last 900 s, and the model was Claude Haiku 5.5.
 
 | | Shop alone | Live, as published on 24 December | Live, corrected | Live, corrected, with screenshots |
 | --- | --- | --- | --- | --- |
@@ -195,8 +243,9 @@ One model did the attacking in full (Haiku); Sonnet mostly refused or was cut sh
 ## Run them again
 
 ```bash
+python3 pilot/study.py FOLDER_WITH_ROWS
 node --test kit/test.mjs
 python3 pilot/visit.py build/visit/new --arms control,kit --runs 4 --limit 420
 ```
 
-The second command uses the `claude` command signed in on your machine and costs a few dollars.
+The first recomputes the study from its raw rows. The last uses the `claude` command signed in on your machine and costs a few dollars.

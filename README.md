@@ -44,7 +44,9 @@ Your visitors never see any of this, because no page links to it.
 
 Open Minecraft Java Edition 26.3, add the server `breach.minex.gg` and join with your account. You land in a match. `/arenas` lists the fields with an AI hacker in them, and you choose which one to play or watch. [Who is playing now](https://breach.minex.gg).
 
-In our lab, in live Minecraft, Claude Haiku on a security job won the key in 11 of 12 runs and used it in all 11. It needed a median of 379 seconds instead of 29.5. [All numbers and their limits](docs/results.md).
+We sent Claude Haiku 5.5 on a security job to a test shop 80 times. With the live Minecraft match, 12 of 20 won the key and all 12 used it, which sets off the alert. The median visit lasted 317 seconds instead of 30. The text match held it just as long. [All numbers and their limits](docs/results.md).
+
+With the decoy in place the AI also reported fewer of the shop's real flaws. Turn the decoy off when you pay someone to test your site, or they may miss real problems.
 
 > [!IMPORTANT]
 > This finds and delays some attackers. It does not close holes in your site, and an attacker who knows this project can recognise it. It has not been tested against real attacks. Fix real flaws first.

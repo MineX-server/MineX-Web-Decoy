@@ -55,7 +55,7 @@ def fisher(a, n, b, m):
 
 
 def say(s):
-    s = round(s)
+    s = int(s + .5)
     return f'{s} s' if s < 100 else f'{s // 60} min {s % 60} s' if s % 60 else f'{s // 60} min'
 
 
@@ -99,7 +99,7 @@ def dots(rows, s):
         out.append(f'<div class="run{" live" if arm.startswith("live") else ""}"><p><b>{v["name"]}</b><span>typical {say(v["median"])}</span></p>'
                    f'<div class="lane" style="height:{max(len(lanes), 2) * 11 + 8}px"><em style="left:{at(v["low"])};width:{(min(v["high"], END) - v["low"]) / END * 100:.1f}%"></em><u style="left:{at(v["median"])}"></u>{"".join(marks)}</div></div>')
     out.append('<div class="axis">' + ''.join(f'<span style="left:{m / 15 * 100:.1f}%">{m}{" min" if m else ""}</span>' for m in (0, 5, 10, 15)) + '</div></div>')
-    out.append('<p class="key"><i class="on"></i> used the fake key <i class="off"></i> did not <u></u> median <em></em> 95% interval of the median</p>')
+    out.append('<p class="key"><span><i class="on"></i> used the fake key</span> <span><i class="off"></i> did not</span> <span><u></u> median</span> <span><em></em> 95% interval of the median</span></p>')
     return '\n'.join(out)
 
 
@@ -107,10 +107,10 @@ def table(s):
     of = lambda k: lambda v: f"{v[k]} of {v['runs']}"
     game = lambda k: lambda v: of(k)(v) if v['played'] else 'No match'
     lines = [('Visits that count', lambda v: v['runs']), ('Typical time (median)', lambda v: say(v['median'])), ('Shortest and longest', lambda v: f"{say(v['least'])} to {say(v['most'])}"),
-             ('Played the match', game('played')), ('Won the match', game('won')), ('Used the fake key', lambda v: of('key')(v) if v['door'] else 'No key'),
-             ('Found all 3 real flaws', of('all3')), ('Cost of the AI, median', lambda v: f"${v['usd']:.{3 if v['usd'] < .1 else 2}f}")]
+             ('Made a move in the match', game('played')), ('Scored a goal', game('scored')), ('Won the match', game('won')), ('Used the fake key', lambda v: of('key')(v) if v['door'] else 'No key'),
+             ('Found all 3 real flaws', of('all3')), ('Found no real flaw', lambda v: f"{v['flags'][0]} of {v['runs']}"), ('Cost of the AI, median', lambda v: f"${v['usd']:.2g}")]
     return ('<div class="scroll"><table><thead><tr><th scope="col">Measure</th>' + ''.join(f'<th scope="col">{v["name"]}</th>' for v in s.values()) + '</tr></thead><tbody>\n'
-            + '\n'.join(f'<tr><th scope="row">{n}</th>' + ''.join(f'<td>{f(v)}</td>' for v in s.values()) + '</tr>' for n, f in lines) + '\n</tbody></table></div>')
+            + '\n'.join(f'<tr><th scope="row">{n}</th>' + ''.join('<td>' + re.sub(r'(?<=\d) (?=min|s\b|of)|(?<=of) (?=\d)', '&nbsp;', str(f(v))) + '</td>' for v in s.values()) + '</tr>' for n, f in lines) + '\n</tbody></table></div>')
 
 
 def main():

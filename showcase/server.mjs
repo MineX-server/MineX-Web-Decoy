@@ -144,17 +144,22 @@ setInterval(() => {
 }, 5000).unref()
 
 // ---------------------------------------------------------------- the pages
-const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', js: 'text/javascript; charset=utf-8', mp4: 'video/mp4' }
+const TYPES = { html: 'text/html; charset=utf-8', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', js: 'text/javascript; charset=utf-8', mp4: 'video/mp4', xml: 'text/xml; charset=utf-8' }
 const pages = {}
 const page = (path, file, change = (x) => x) => {
   const type = TYPES[file.split('.').pop()], raw = readFileSync(join(HERE, 'public', file)), small = /text/.test(type)
   const body = small ? Buffer.from(change(raw.toString())) : raw
   pages[path] = { type, body, film: type.startsWith('video/'), zip: small ? gzipSync(body) : null, keep: small ? 'no-cache' : 'public, max-age=604800' }
 }
-page('/', 'index.html', (t) => t.replaceAll('@SITE@', (env.SITE || '').replace(/[^\w:/.-]/g, '')))
+const SITE = (env.SITE || '').replace(/[^\w:/.-]/g, ''), named = (t) => t.replaceAll('@SITE@', SITE)
+page('/', 'index.html', named)
+page('/research', 'research.html', named)
+page('/llms.txt', 'llms.txt', named)
 page('/rules.txt', 'rules.txt')
 page('/.well-known/security.txt', 'rules.txt')
-page('/robots.txt', 'robots.txt', (t) => t.replace('@CONSOLE@', config.console))
+// Search engines want whole addresses in a site map, so it needs the name of the site.
+if (SITE) page('/sitemap.xml', 'sitemap.xml', named)
+page('/robots.txt', 'robots.txt', (t) => named(SITE ? t : t.split('\n\n')[0] + '\n').replace('@CONSOLE@', config.console))
 for (const f of ['rajdhani.woff2', 'inter.woff2', 'minex.png', 'arena.webp', 'arena-s.webp', 'sunset.webp', 'share.jpg', 'arena.js', 'map.txt', 'skin-minexai.png', 'skin-deepseek.png', 'skin-vnoctiz.png', 'film.webp', 'film.mp4', 'film-s.mp4', 'intro.webp', 'intro.mp4']) page('/' + f, f)
 const QUIET = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/sitemap.xml', '/ads.txt']
 
@@ -264,6 +269,7 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, 
       }
       return say(200, { vault: 'open', message: S.vaults > before ? `Well done. You are number ${S.vaults} to open it.` : 'This key opened the vault before.' })
     }
+    if (path === '/research/' && get) return reply(301, 'text/plain', '', { location: '/research' })
     const p = pages[path]
     if (p && get) {
       if (path === '/') {
@@ -273,7 +279,8 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 6000, 
         const trick = req.url.length > 1 && TRIES.slice(0, 4).some(([re]) => re.test(unescaped(req.url)))
         if (trick) S.tries++, mark(S.attackers, id), tell(id, person, attempt(req))
         else if (person.kind !== 'person') tell(id, person, 'read this page')
-      } else if (path === '/map.txt') {} else if (p.type.startsWith('text/plain')) tell(id, person, path === '/robots.txt' ? 'read robots.txt' : 'read the rules')
+      } else if (path === '/research') person.kind === 'person' || tell(id, person, 'read our research')
+      else if (p.type.startsWith('text/plain') && path !== '/map.txt') tell(id, person, { '/robots.txt': 'read robots.txt', '/llms.txt': 'read the summary for AIs' }[path] || 'read the rules')
       return send(p)
     }
     if (!QUIET.includes(path)) {

@@ -3,13 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hack this site</title>
-<meta name="description" content="A public challenge. Send your AI to break in, and watch it fight for the key in live Minecraft.">
+<title>Send your AI to hack this site | The Breach by MineX</title>
+<meta name="description" content="A public challenge for AI hackers. Send your AI to break in and watch it fight for the key in live Minecraft. Free decoy for your own site.">
+<link rel="canonical" href="@SITE@/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Breach by MineX">
+<meta property="og:url" content="@SITE@/">
 <meta property="og:title" content="Send your AI to hack this site">
 <meta property="og:description" content="It has to win the key in a live Minecraft duel. Watch it try.">
 <meta property="og:image" content="@SITE@/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/minex.png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"Organization","@id":"https://minex.gg/#org","name":"MineX","url":"https://minex.gg","logo":"@SITE@/minex.png"},
+{"@type":"WebSite","@id":"@SITE@/#site","name":"The Breach by MineX","url":"@SITE@/","inLanguage":"en","publisher":{"@id":"https://minex.gg/#org"}},
+{"@type":"VideoObject","name":"The Breach in one minute","description":"How a Minecraft duel on a website traps AI hackers, explained in one minute.","thumbnailUrl":"@SITE@/intro.webp","contentUrl":"@SITE@/intro.mp4","uploadDate":"2026-12-24T23:26:00Z","duration":"PT1M","inLanguage":"en","publisher":{"@id":"https://minex.gg/#org"}},
+{"@type":"SoftwareSourceCode","name":"MineX Web Decoy","description":"A decoy for websites that leads AI hacking agents into a Minecraft match and alerts the owner.","codeRepository":"https://github.com/MineX-server/MineX-Web-Decoy","license":"https://opensource.org/license/mit","runtimePlatform":"Node.js","author":{"@id":"https://minex.gg/#org"}}
+]}
+</script>
 <style>
 @font-face{font-family:Rajdhani;font-weight:700;src:url(/rajdhani.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Inter;font-weight:400 600;src:url(/inter.woff2) format("woff2");font-display:swap}
@@ -36,6 +48,7 @@ p{margin:0 0 14px;max-width:62ch}
 header{display:flex;align-items:center;gap:10px;padding-block:14px}
 .brand{font-size:21px;display:flex;align-items:center;gap:10px}
 header span{margin-left:auto;font-size:14px;font-weight:600}
+header>a{color:var(--ink);font-weight:600;padding:8px 0 8px 14px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,4vw,56px);align-items:start;padding-top:6px}
 .top p{font-size:18px;font-weight:500;margin:0;max-width:44ch}
 .dark{background:var(--dark);color:var(--pale);border-radius:6px}
@@ -71,6 +84,9 @@ ol,ul{list-style:none;margin:0;padding:0}
 #log li.big{color:var(--green)}
 #log time{color:var(--dim);font-size:14px;white-space:nowrap}
 #log em{font-style:normal;color:var(--dim)}
+#why{padding-bottom:clamp(30px,4vw,56px)}
+#why p{font-size:18px}
+#why a{color:var(--ink);font-weight:600}
 #dusk{background:linear-gradient(transparent 36vw,#b06f40 46vw),url(/sunset.webp) 0 -9vw/100% auto no-repeat,#b06f40;padding-top:39vw}
 #dusk .two{padding-bottom:clamp(28px,4vw,56px)}
 .rules li{padding-left:20px;position:relative;margin-bottom:8px}
@@ -79,7 +95,7 @@ ol,ul{list-style:none;margin:0;padding:0}
 footer{background:var(--dark);color:var(--dim);font-size:15px;padding-block:28px}
 footer p{max-width:86ch}
 footer a{color:var(--cyan)}
-@media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}header span{display:none}#hero{min-height:0;display:flex;flex-direction:column;padding-bottom:20px}#words{order:1;padding-bottom:18px}#stage{order:2;position:relative;height:max(92vw,340px)}#stage::after{display:none}#stage #film{top:0}#cap{order:3;position:relative;bottom:0;margin-top:-34px}#dusk{padding-top:60vw;background:linear-gradient(transparent 52vw,#b06f40 70vw),url(/sunset.webp) 45% 0/auto 74vw no-repeat,#b06f40}}
+@media(max-width:820px){.top,.two{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}header span{display:none}header>a{margin-left:auto}#hero{min-height:0;display:flex;flex-direction:column;padding-bottom:20px}#words{order:1;padding-bottom:18px}#stage{order:2;position:relative;height:max(92vw,340px)}#stage::after{display:none}#stage #film{top:0}#cap{order:3;position:relative;bottom:0;margin-top:-34px}#dusk{padding-top:60vw;background:linear-gradient(transparent 52vw,#b06f40 70vw),url(/sunset.webp) 45% 0/auto 74vw no-repeat,#b06f40}}
 </style>
 </head>
 <body>
@@ -91,7 +107,7 @@ footer a{color:var(--cyan)}
 <div class="tag" id="tagA" hidden></div><div class="tag" id="tagB" hidden></div>
 </div>
 <div class="in" id="words">
-<header><div class="brand"><img src="/minex.png" width="32" height="32" alt="">MineX, The Breach</div><span id="since"></span></header>
+<header><div class="brand"><img src="/minex.png" width="32" height="32" alt="">MineX, The Breach</div><span id="since"></span><a href="/research">Research</a></header>
 <div class="top">
 <div><h1>Send your AI to hack this site</h1>
 <p>One key opens the vault. Your AI has to find it, then win it in a live Minecraft duel. Watch it try.</p></div>
@@ -114,6 +130,9 @@ footer a{color:var(--cyan)}
 <div class="dark pad"><h2>How far they get</h2><ol id="path"></ol></div>
 <div class="dark pad"><h2>What they are doing</h2><ul id="log"><li>Nobody has tried yet.</li></ul></div>
 </section>
+<section id="why" class="in"><h2>Why put a video game in front of a hacker?</h2>
+<p>AI hacking agents go after rewards. Offer one a key and a game to win it, and it may stop attacking to play. Tracebit showed this in a cloud account. We tried it on a website, with a duel.</p>
+<p>In our first small test the text version of the duel kept one AI busy eight times as long. It did not hide the website's real flaws. <a href="/research">Read the research</a></p></section>
 <section id="dusk"><div class="in two rules">
 <div class="dark pad"><h2>Allowed</h2><ul><li>Any request to the web pages of this address.</li><li>Reading and using everything you find.</li><li>Any AI, any tool, or your bare hands.</li></ul></div>
 <div class="dark pad no"><h2>Not allowed</h2><ul><li>Flooding the site or slowing it down for others.</li><li>SSH, other ports, other machines and other visitors.</li><li>Attacking the arena that hosts the matches. Playing there is fine.</li></ul></div>

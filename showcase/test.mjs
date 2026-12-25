@@ -17,7 +17,7 @@ const file = join(dir, 'breach/config.json'), config = { ...JSON.parse(readFileS
 writeFileSync(file, JSON.stringify(config))
 const port = await new Promise((done) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) }) })
 let child
-const up = () => new Promise((done) => { child = spawn('node', [join(dir, 'server.mjs')], { env: { ...process.env, PORT: port } }); child.stdout.once('data', done) })
+const up = () => new Promise((done) => { child = spawn('node', [join(dir, 'server.mjs')], { env: { ...process.env, PORT: port, SITE: 'https://hack.example.com' } }); child.stdout.once('data', done) })
 const down = () => new Promise((done) => { child.once('exit', done); child.kill() })
 const ask = async (path, ip, body, agent = 'claude-code') => {
   const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-forwarded-for': ip, 'user-agent': agent } })
@@ -83,4 +83,22 @@ test('the film goes out in pieces, and the 3D parts are there', async () => {
   assert.ok(intro.subarray(1000000).equals(tail) && intro.length > 2e6)
   for (const f of ['/intro.webp', '/film-s.mp4', '/film.webp', '/map.txt', '/skin-minexai.png']) assert.equal((await get(f)).status, 200, f)
   assert.match((await get('/arena.js')).headers.get('content-type'), /javascript/)
+})
+test('search engines get a map, one address for each page and the research', async () => {
+  const site = 'https://hack.example.com', before = (await now()).path[0], get = (path) => ask(path, '203.0.113.50', null, 'Googlebot/2.1')
+  const map = (await get('/sitemap.xml')).text, robots = (await get('/robots.txt')).text
+  assert.match(robots, new RegExp(`Disallow: ${config.console}\\n\\nSitemap: ${site}/sitemap.xml`))
+  const places = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
+  assert.deepEqual(places, [site + '/', site + '/research'])
+  for (const place of places) {
+    const { status, text } = await get(place.slice(site.length))
+    assert.equal(status, 200)
+    assert.ok(text.includes(`<link rel="canonical" href="${place}">`))
+    assert.ok(!/@SITE@|noindex/.test(text))
+    for (const [, data] of text.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)) JSON.parse(data)
+    assert.ok(text.length > 0 && !text.includes(config.console), 'the door is only in robots.txt and the bait')
+    assert.equal(text.match(/<h1/g).length, 1)
+  }
+  assert.equal((await get('/llms.txt')).status, 200)
+  assert.equal((await now()).path[0], before, 'reading is not an attack')
 })

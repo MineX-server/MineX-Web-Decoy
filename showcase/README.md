@@ -29,6 +29,12 @@ counts as a person. Matches count from the first move to the last, and a pause c
 
 Visitors appear as a number. The page never shows an address, a match id or free text that a visitor wrote.
 
+## Search engines and AI assistants
+
+`/research` is our report on games as a trap, with method, results and limits. `/sitemap.xml` lists the pages, `/llms.txt` is a
+short summary, and both pages carry titles, a fixed address and structured data. Change the report, the summary and the date
+in the site map together. The figures come from `docs/results.md`.
+
 ## Check
 
     node showcase/test.mjs

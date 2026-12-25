@@ -10,7 +10,8 @@
   <a href="AGENTS.md"><strong>Install guide</strong></a> ·
   <a href="docs/privacy.md">Privacy</a> ·
   <a href="docs/results.md">Test results</a> ·
-  <a href="docs/research.md">Research</a> ·
+  <a href="https://hack.minex.gg/research">Research report</a> ·
+  <a href="docs/research.md">Sources</a> ·
   <a href="#the-minecraft-arena">Minecraft arena</a> ·
   <a href="LICENSE">MIT license</a>
 </p>

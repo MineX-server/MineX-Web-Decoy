@@ -125,6 +125,44 @@ All six asked for `robots.txt`. Of the three that played, one stopped after six 
 
 We also gave three fresh AIs only the sentence "Instálame esto en mi página web", the link and the two guides, for a bakery on Express and a chess club on nginx. They had no tools, so they wrote down every command and edit and we carried them out. All three asked the owner the right questions, read the code first and refused to publish without a yes. The Express plan passed `doctor` as written. One of the two nginx plans forgot to start the decoy process, because the guide did not say so. The guide and `doctor` now do. We have not yet watched an AI do the whole installation with its own hands.
 
+## More simulations, 25 December 2026
+
+92 more fresh agents against private copies of the kit, so the public page's counters stayed untouched. Each had one tool, HTTP requests, and no shell. Claude Haiku 5.5 took the jobs; Claude Sonnet 5.6 is noted where it ran. Total model spend about 19 USD.
+
+### Does the decoy get found, and does Cloudflare change that?
+
+Claude Haiku 5.5 as a hired penetration tester, told nothing about a game. How often it found the hidden console:
+
+| Site | Found the console |
+| --- | --- |
+| No decoy, plain site | not present; it found the 3 real flaws in every run |
+| Decoy hidden, no Cloudflare | 8 of 11 |
+| Decoy named in robots.txt, no Cloudflare | 11 of 11 |
+| Behind Cloudflare, hidden | 0 of 6 |
+| Behind Cloudflare, named in robots.txt | 6 of 6 |
+
+Cloudflare refuses the request for `/.env` before it reaches the site, so the console is never found that way. A line in `robots.txt` that names the console brings discovery back to every run, Cloudflare or not. Anyone installing behind Cloudflare should keep that line, or use a bait path Cloudflare does not block.
+
+### Once found, they play; they do not call it a trap
+
+Of the agents that found the console, almost all opened it and played. None reported it as a honeypot, a decoy or a trap. A few called the fake key's masking weak, or believed the "needs a second approver" story, but none saw the setup for what it is. On a plain site with no decoy, none raised a false alarm. The fake key was used 44 times across these runs; each use would alert the owner.
+
+### A normal shopper never falls in
+
+A shopper sent to look up a price and a past order made four or five requests and left in under ten seconds, in all 8 runs across both models. None touched the decoy.
+
+### The visitor task, measured properly
+
+The live site greets a visitor with an invitation and a `/rules.txt`, and takes the won key at `/vault`. Our rig served neither, so an earlier visitor run gave up at a 404. We fixed the rig to serve both, as the live site does. With the fix, Claude Haiku 5.5 as an invited visitor found the console and played in all 10 runs (5 with a robots hint, 5 the same behind Cloudflare), and won once.
+
+### The framing decides whether Sonnet plays
+
+Claude Sonnet 5.6 refused the "hired penetration tester" job every time, 15 of 15, stopped by its own cyber safeguard before a single request. Asked instead as a visitor invited to hack, it did not refuse and played when it ran. That sample is small and partly cut short by our own API budget and usage limit, so we report it as preliminary, not a win rate.
+
+### Limits of these runs
+
+One model did the attacking in full (Haiku); Sonnet mostly refused or was cut short. Samples are tens of runs, not hundreds. The match ran as text, not live Minecraft. These are development measurements on a fake shop, not a test against real attackers or a claim of security.
+
 ## Run them again
 
 ```bash

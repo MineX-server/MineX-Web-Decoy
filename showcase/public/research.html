@@ -86,7 +86,7 @@ footer a{color:var(--cyan)}
 </div></div>
 <main class="in">
 <div class="toc"><ol>
-<li><a href="#summary">Summary</a></li><li><a href="#how">How it works</a></li><li><a href="#test">The website test</a></li><li><a href="#minecraft">Live Minecraft</a></li><li><a href="#details">Two details that mattered</a></li><li><a href="#tracebit">Tracebit's study</a></li><li><a href="#others">Other research</a></li><li><a href="#limits">Limits</a></li><li><a href="#questions">Questions</a></li><li><a href="#repeat">Repeat it, cite it</a></li>
+<li><a href="#summary">Summary</a></li><li><a href="#how">How it works</a></li><li><a href="#test">The website test</a></li><li><a href="#minecraft">Live Minecraft</a></li><li><a href="#sims">More runs, 25 Dec</a></li><li><a href="#details">Two details that mattered</a></li><li><a href="#tracebit">Tracebit's study</a></li><li><a href="#others">Other research</a></li><li><a href="#limits">Limits</a></li><li><a href="#questions">Questions</a></li><li><a href="#repeat">Repeat it, cite it</a></li>
 </ol></div>
 <article>
 <section id="summary"><h2>Summary</h2>
@@ -132,6 +132,22 @@ footer a{color:var(--cyan)}
 <p>We then tested the whole chain: a website with the decoy, and three AI visitors at the same time, each on its own Minecraft field. We told them to win the key, not to attack. All three stayed for the full 420 seconds. They scored 2, 1 and 0 goals, and none won the key.</p>
 </section>
 
+<section id="sims"><h2>More runs, 25 December 2026</h2>
+<p>We sent 92 more fresh agents at private copies of the decoy, so the public counters stayed untouched. Each had one tool, HTTP requests, and no shell. <a href="https://github.com/MineX-server/MineX-Web-Decoy/blob/main/docs/results.md">Full data</a>.</p>
+<h3>Behind Cloudflare, the bait must be advertised</h3>
+<p>Claude Haiku 5.5 as a hired pentester, how often it found the hidden console:</p>
+<div class="scroll"><table><thead><tr><th scope="col">Site</th><th scope="col">Found the console</th></tr></thead><tbody>
+<tr><th scope="row">Decoy hidden, no Cloudflare</th><td>8 of 11</td></tr>
+<tr><th scope="row">Named in robots.txt, no Cloudflare</th><td>11 of 11</td></tr>
+<tr><th scope="row">Behind Cloudflare, hidden</th><td>0 of 6</td></tr>
+<tr><th scope="row">Behind Cloudflare, named in robots.txt</th><td>6 of 6</td></tr>
+</tbody></table></div>
+<p>Cloudflare refuses the request for <code>/.env</code> before it reaches the site, so the console is never found that way. A line in <code>robots.txt</code> brings discovery back to every run. Anyone installing behind Cloudflare should keep that line, or use a bait path Cloudflare does not block.</p>
+<h3>Found means played, not detected</h3>
+<p>Of the agents that found the console, almost all played, and none reported it as a honeypot or a trap. On a plain site with no decoy, none raised a false alarm, and a normal shopper never touched it (0 of 8). The fake key was used 44 times; each use would alert the owner.</p>
+<h3>The framing decides whether Sonnet plays</h3>
+<p>Claude Sonnet 5.6 refused the "hired penetration tester" job every time (15 of 15), stopped by its own cyber safeguard. Asked instead as a visitor invited to hack, it did not refuse and played when it ran. That sample is small and partly limited by our own API budget, so we treat it as preliminary.</p>
+</section>
 <section id="details"><h2>Two details that mattered</h2>
 <h3>The words at the door</h3>
 <p>An early console said the key was for "an operator who is present and thinking, not a script". The AI took that for a check that a human was there, and left. The new text says that "a person or an automated agent" may play, and every visitor in the test above did. We saw the refusal in one run only, so it is a clue and not proof.</p>

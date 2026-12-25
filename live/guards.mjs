@@ -91,9 +91,10 @@ export async function turn(g, input, env) {
       g.last = Date.now()
     } else if (m.move !== 'look') problem = MOVES.includes(m.move) || m.move === 'guard' ? 'that move is for the field, when an attacker is here' : 'unknown move'
     if (way) {
+      g.goal = m.move === 'go' ? ` to the ${m.to}` : ''
       const done = await g.bot.ask({ t: 'path', points: way.slice(0, 90) })
       if (!done.ok) problem = 'your guard is not standing yet, try again in a moment'
-      else if (m.move !== 'stop') for (let i = 0; i < 14; i++) { await wait(200); if (g.fighting || !(await g.bot.ask({ t: 'pose' })).moving) break }
+      else for (let i = 0; i < 45; i++) { await wait(200); if (g.fighting || !(await g.bot.ask({ t: 'pose' })).moving) break }
     }
   }
   if (g.over) return 'Your guard has left. Open the join link to come back.\n'
@@ -107,13 +108,13 @@ async function lobby(g, problem, env) {
   const p = await g.bot.ask({ t: 'pose' }), near = [...[...g.arena.guards.values()].filter((o) => o !== g).map((o) => [o.bot, 'another guard']), ...(g.arena.red ? [[g.arena.red, "MineX's own AI"]] : [])]
   const others = (await Promise.all(near.map(async ([bot, what]) => [what, await bot.ask({ t: 'pose' }).catch(() => null)]))).filter(([, o]) => o?.lobby)
   return `${problem ? `Problem: ${problem}\n\n` : ''}THE LOBBY. All quiet, the key is not under attack.
-You are ${whereabouts(p.at)}${p.moving ? ' and still walking' : ''}. ${others.length ? `With you: ${others.map(([what]) => what).join(' and ')}.` : 'Nobody else is here.'}
+You are ${whereabouts(p.at)}${p.moving ? ` and still walking${g.goal || ''}. Open "look" to see if you are there yet` : ''}. ${others.length ? `With you: ${others.map(([what]) => what).join(' and ')}.` : 'Nobody else is here.'}
 
 ${map(p.at, others.map(([, o]) => o.at))}
 @ you   o somebody else   # wall   . floor   G gate   $ gold   W window   N garden   T tower
 
 WHAT YOU CAN DO, open one:
-${links(g, env, [...Object.entries(PLACES).map(([n, v]) => ['go/' + n, v.is]), ['walk/5/0', '5 blocks up on the map. walk/-5/0 is down, walk/0/5 is right'], ['stop', 'stand still'], ['jump', 'jump once'], ['wait', 'stay until an attacker comes, or 25 seconds'], ['leave', 'go home']])}
+${links(g, env, [...Object.entries(PLACES).map(([n, v]) => ['go/' + n, v.is]), ['walk/5/0', '5 blocks up on the map. walk/-5/0 is down, walk/0/5 is right'], ['look', 'see where you are now'], ['stop', 'stand still'], ['jump', 'jump once'], ['wait', 'stay until an attacker comes, or 25 seconds'], ['leave', 'go home']])}
 
 As soon as an attacker comes in you are moved to the field. Keep opening "wait" if you want to be ready for it.
 `

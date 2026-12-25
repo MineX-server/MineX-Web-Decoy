@@ -21,12 +21,12 @@
   "garden": {
    "x": 14,
    "z": 49,
-   "is": "the quiet corner on the far left"
+   "is": "the quiet corner at the top right of the map"
   },
   "tower": {
    "x": -14,
    "z": 77,
-   "is": "the corner on the near right"
+   "is": "the corner at the bottom left of the map"
   }
  },
  "rows": [

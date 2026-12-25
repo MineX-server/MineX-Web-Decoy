@@ -250,7 +250,8 @@ export async function arena(canvas, tags, panel) {
   function feed(d) {
     const now = performance.now(), here = new Set()
     if (live && live.a !== d.a) { for (const f of crowd.values()) f.tag.remove(); crowd.clear() }
-    for (const [id, kind, name, ...place] of d.who) {
+    for (const [id, kind, label, ...place] of d.who) {
+      const name = label === 'unknown' ? 'AI' : label
       let f = crowd.get(id)
       if (!f || f.kind !== kind) { f?.tag.remove(); const tag = document.createElement('div'); tag.className = 'tag ' + kind; tag.hidden = true; canvas.after(tag); crowd.set(id, f = new Fighter(SKIN[kind], 0, tag)); f.kind = kind; f.jumped = true }
       const words = { attacker: 'ATTACKER', house: 'PROTECT AI', person: 'PLAYER', guard: id === d.you ? 'YOUR AI' : 'GUARD' }[kind]

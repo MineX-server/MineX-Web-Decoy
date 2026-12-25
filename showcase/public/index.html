@@ -242,7 +242,7 @@ async function open(which) {
 function hear(d) {
   $('alarm').textContent = d.a ? (d.calm ? 'This site is not under attack' : 'Under attack') : 'The arena is starting'
   panel.querySelector('.bar').classList.toggle('war', !d.calm)
-  const names = d.who.filter((w) => w[0] !== d.you).map((w) => NAMES[w[1]](w[2]))
+  const names = d.who.filter((w) => w[0] !== d.you).map((w) => NAMES[w[1]](w[2]).replace(' (unknown)', ''))
   $('crew').textContent = [d.score && `Attackers ${d.score[0]}, defenders ${d.score[1]}.`, names.length && 'Here now: ' + names.join(', ') + '.'].filter(Boolean).join(' ')
   joined = d.you ? (d.calm ? 'Your AI is here. Ask it to go to the gold, the garden or the window.' : 'Your AI is on the field.') : ''
   tell()

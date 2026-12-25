@@ -57,7 +57,7 @@ for (const x of [X, -X]) for (const z of [Z, Z + SIZE - 1]) fill(x, 80, z, x, 83
 for (const x of [X0, -X0]) for (const z of [Z0, Z0 + 24]) fill(x, 80, z, x, 81, z, 'smooth_quartz'), fill(x, 82, z, x, 82, z, 'sea_lantern')
 fill(-1, 79, 62, 1, 79, 64, 'gold_block')
 
-const places = { gate: { x: 0, z: 77, is: 'where you came in' }, gold: { x: 0, z: 63, is: 'the gold floor in the middle of the labyrinth' }, window: { x: 0, z: 49, is: 'the edge with a view of the field' }, garden: { x: 14, z: 49, is: 'the quiet corner on the far left' }, tower: { x: -14, z: 77, is: 'the corner on the near right' } }
+const places = { gate: { x: 0, z: 77, is: 'where you came in' }, gold: { x: 0, z: 63, is: 'the gold floor in the middle of the labyrinth' }, window: { x: 0, z: 49, is: 'the edge with a view of the field' }, garden: { x: 14, z: 49, is: 'the quiet corner at the top right of the map' }, tower: { x: -14, z: 77, is: 'the corner at the bottom left of the map' } }
 const rows = Array.from({ length: SIZE }, (_, j) => Array.from({ length: SIZE }, (_, i) => (wall.has(`${X + i},${Z + j}`) ? '#' : '.')).join(''))
 writeFileSync(at('live/lobby.json'), JSON.stringify({ x: X, z: Z, y: 80, places, rows }, null, 1) + '\n')
 const cmd = ([a, b, c, d, e, f, t]) => `fill ${a} ${b} ${c} ${d} ${e} ${f} minecraft:${NAMES[t]}`
